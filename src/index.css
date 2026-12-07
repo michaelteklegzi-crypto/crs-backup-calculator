@@ -1,5 +1,10 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;700&family=Noto+Sans+Ethiopic:wght@400;500;600;700&display=swap');
 
+/* Width includes padding and border everywhere (avoids 100% + padding overflowing) */
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
 :root {
   /* CRS Red Palette */
   --color-bg-app: #0f172a;
@@ -38,7 +43,8 @@
 
   --color-text-main: #f8fafc;
   --color-text-muted: #94a3b8;
-  --color-text-on-primary: #0f172a;
+  --color-text-on-primary: #ffffff;
+  --color-text-highlight: #e2e8f0;
 
   --shadow-glass: 0 8px 32px 0 rgba(0, 0, 0, 0.3);
   --shadow-premium: 0 20px 40px -10px rgba(0, 0, 0, 0.5);
@@ -120,6 +126,10 @@ button {
 }
 
 .container {
+  /* width: 100% is needed because .container sits in a flex column with auto margins,
+     which would otherwise shrink-wrap it to its widest content (overflowing phones) */
+  width: 100%;
+  box-sizing: border-box;
   max-width: 1400px;
   margin: 0 auto;
   padding: 0 2rem;
@@ -273,5 +283,79 @@ input[type=range]::-webkit-slider-runnable-track {
 }
 
 .animate-fade-in {
-  animation: fadeIn 0.5s ease-out forwards;
+  /* "backwards" (not "forwards"): once finished, no transform is left behind,
+     otherwise pop-up dialogs inside would be positioned relative to this card */
+  animation: fadeIn 0.5s ease-out backwards;
+}
+
+/* Secondary button (was used across the app but never defined) */
+.btn-secondary {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--color-text-main);
+  border: 1px solid var(--color-border-glass);
+  padding: 0.6rem 1.25rem;
+  border-radius: var(--radius-full);
+  font-weight: 600;
+  font-size: 0.875rem;
+}
+.btn-secondary:hover {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  transform: none !important;
+}
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+/* ---------- Phones & small tablets ---------- */
+@media (max-width: 768px) {
+  html, body { overflow-x: hidden; max-width: 100vw; }
+  .container { padding: 0 1rem; }
+  .card { padding: 1.25rem; }
+  .hide-mobile { display: none !important; }
+
+  /* Header */
+  .header-logo { height: 44px !important; }
+  .header-bar { min-height: 64px !important; padding: 0.5rem 1rem !important; gap: 0.5rem !important; }
+  .header-nav { gap: 0.4rem !important; }
+  .header-nav .btn-icon-only { padding: 0.4rem !important; }
+
+  /* Collapse every multi-column layout to one column unless marked keep-grid */
+  [style*="grid-template-columns"]:not(.keep-grid) { grid-template-columns: 1fr !important; }
+
+  /* Guided calculator: stack the live summary under the steps */
+  .guided-layout { flex-direction: column !important; gap: 1rem !important; min-height: 0 !important; width: 100%; }
+  .guided-layout > *, .step-content, .step-content * { min-width: 0; }
+  .step-content { max-width: 100%; }
+  .step-indicator { flex-wrap: wrap; justify-content: flex-start !important; }
+  .guided-summary { width: 100% !important; }
+  .guided-summary .summary-body { padding: 1.25rem !important; flex-direction: row !important; justify-content: space-around !important; }
+  .guided-summary .summary-body > div { margin: 0 !important; padding: 0 !important; border: none !important; }
+  .guided-summary .summary-big { font-size: 2.25rem !important; }
+  .step-indicator { gap: 0.75rem !important; }
+  .step-content { padding: 1.25rem !important; }
+  .runtime-choice { padding: 1rem 0.5rem !important; }
+  .runtime-choice > div:first-child { font-size: 1.75rem !important; }
+
+  /* Modals and big panels take the full screen width */
+  .modal-card { width: 100% !important; max-width: 100% !important; min-width: 0 !important; max-height: 92vh; overflow-y: auto; box-sizing: border-box; }
+  .modal-card *, .admin-card * { min-width: 0; }
+  .modal-card select, .modal-card input, .admin-card select, .admin-card input { max-width: 100%; }
+  .preset-row > button { flex: 0 0 auto; white-space: nowrap; }
+  .results-stats > div { white-space: nowrap; }
+  .admin-header-actions .btn-secondary { white-space: nowrap; padding: 0.4rem 0.75rem !important; }
+  .admin-card { width: 100% !important; height: 100vh !important; border-radius: 0 !important; }
+  .admin-tabs { flex-wrap: nowrap !important; overflow-x: auto; }
+  .admin-tabs > button { flex: 0 0 auto !important; white-space: nowrap; padding: 0.9rem 1rem !important; }
+
+  /* Results */
+  .results-hero { flex-direction: column !important; align-items: flex-start !important; gap: 1rem !important; }
+  .results-stats { gap: 1.25rem !important; flex-wrap: wrap; }
+  h1 { font-size: 1.9rem !important; line-height: 1.2 !important; }
+  h2 { font-size: 1.4rem !important; }
 }

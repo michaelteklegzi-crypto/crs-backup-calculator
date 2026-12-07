@@ -525,16 +525,16 @@ https://crs-worldwide.com
             backgroundColor: 'rgba(0,0,0,0.85)', backdropFilter: 'blur(8px)',
             display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 9999
         }}>
-            <div className="card" style={{ width: '1000px', height: '90vh', display: 'flex', flexDirection: 'column', background: '#0f172a', border: '1px solid rgba(255,255,255,0.1)', padding: 0 }}>
+            <div className="card admin-card" style={{ width: '1000px', maxWidth: '100%', height: '90vh', display: 'flex', flexDirection: 'column', background: '#0f172a', border: '1px solid rgba(255,255,255,0.1)', padding: 0 }}>
 
                 {/* Header */}
                 <div style={{ padding: '1.5rem', borderBottom: '1px solid rgba(255,255,255,0.1)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <h2 style={{ fontSize: '1.25rem', fontWeight: 600, color: 'white', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
                         <Settings size={20} /> Admin Dashboard
                     </h2>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+                    <div className="admin-header-actions" style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
                         {currentUser && (
-                            <span style={{ color: '#94a3b8', fontSize: '0.85rem' }}>{currentUser.name} ({userRole})</span>
+                            <span className="hide-mobile" style={{ color: '#94a3b8', fontSize: '0.85rem' }}>{currentUser.name} ({userRole})</span>
                         )}
                         {onSignOut && (
                             <button onClick={onSignOut} className="btn-secondary" style={{ padding: '0.4rem 0.9rem', fontSize: '0.85rem' }}>
@@ -548,7 +548,7 @@ https://crs-worldwide.com
                 </div>
 
                 {/* Tabs */}
-                <div style={{ display: 'flex', borderBottom: '1px solid rgba(255,255,255,0.1)', flexWrap: 'wrap' }}>
+                <div className="admin-tabs" style={{ display: 'flex', borderBottom: '1px solid rgba(255,255,255,0.1)', flexWrap: 'wrap' }}>
                     <button
                         onClick={() => setActiveTab('field_audits')}
                         style={{

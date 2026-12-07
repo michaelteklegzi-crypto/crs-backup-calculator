@@ -164,7 +164,7 @@ const PremiumResults = ({ systemSize, financials, comparisonData, hourlyData, ho
                             Power Architecture Report
                         </h1>
                     </div>
-                    <div style={{ display: 'flex', gap: '3rem', fontSize: '0.9rem', color: 'var(--color-text-muted)' }}>
+                    <div className="results-stats" style={{ display: 'flex', gap: '3rem', fontSize: '0.9rem', color: 'var(--color-text-muted)' }}>
                         <div>
                             <div style={{ fontSize: '1.5rem', fontWeight: 600, color: 'white' }}>{outageHours}h</div>
                             <div>Autonomy Target</div>
@@ -259,7 +259,8 @@ const PremiumResults = ({ systemSize, financials, comparisonData, hourlyData, ho
                                         This {systemSize.recommended.inverterKw}kW architecture is sized to handle your peak continuous load of <strong>{formatNumber(systemSize.peakPowerW)}W</strong> with a <span style={{ color: 'var(--color-accent-emerald)', fontWeight: 600 }}>{(((systemSize.recommended.inverterKw * 1000 - systemSize.peakPowerW) / 1000).toFixed(1))}kW headroom buffer</span> for startup surges.
                                     </p>
                                     <p style={{ fontSize: '0.9rem', color: '#94a3b8', lineHeight: '1.6', marginTop: '0.5rem' }}>
-                                        The {systemSize.recommended.batteryKwh}kWh battery bank provides <strong>{outageHours} hours</strong> of guaranteed autonomy at full rated load, extending up to {Math.round(outageHours * 1.5)} hours under normal usage patterns.
+                                        The {systemSize.recommended.batteryKwh}kWh battery bank covers <strong>{outageHours} hours</strong> of outage with your selected appliances
+                                        {systemSize.backupEnergyWh !== undefined && <> (about {((systemSize.backupEnergyWh || 0) / 1000).toFixed(1)} kWh used, {((systemSize.recommended.batteryKwh * (constants.DEPTH_OF_DISCHARGE ?? 0.9) * (constants.INVERTER_EFFICIENCY ?? 0.93))).toFixed(1)} kWh usable)</>}.
                                     </p>
                                 </div>
                             </div>
@@ -268,7 +269,7 @@ const PremiumResults = ({ systemSize, financials, comparisonData, hourlyData, ho
                         {/* What-If Scenarios (New) */}
                         <div style={{ marginTop: '1rem' }}>
                             <button className="card hover:bg-white/5 transition-all" style={{ width: '100%', padding: '1rem', background: 'transparent', border: '1px solid var(--color-border-glass)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer' }} onClick={handleFutureScenario}>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', color: 'var(--color-text-highlight)' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', color: 'var(--color-text-highlight)', textAlign: 'left' }}>
                                     <Activity size={18} />
                                     <span style={{ fontSize: '0.9rem', fontWeight: 500 }}>Test Scenario: Add 20% Future Growth Buffer</span>
                                 </div>
@@ -466,8 +467,10 @@ const PremiumResults = ({ systemSize, financials, comparisonData, hourlyData, ho
                                     <div style={{ fontSize: '1.25rem', fontWeight: 700, color: 'white' }}>{financials.roiYears === 0 ? 'Immediate' : `${financials.roiYears} Years`}</div>
                                 </div>
                                 <div>
-                                    <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>Annual Savings</div>
-                                    <div style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--color-accent-emerald)' }}>{formatCurrency(analysis.annualBillSavings)}</div>
+                                    <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>Annual Savings vs Diesel</div>
+                                    <div style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--color-accent-emerald)' }}>
+                                        {formatCurrency(financials.monthlySavingsYear1 !== undefined ? financials.monthlySavingsYear1 * 12 : analysis.annualBillSavings)}
+                                    </div>
                                 </div>
                             </div>
 

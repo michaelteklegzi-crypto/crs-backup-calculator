@@ -134,7 +134,7 @@ const LoanCalculator = ({ totalCapex, monthlySavings = 0, onClose, currentLead, 
             display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1rem',
             overflowY: 'auto'
         }}>
-            <div className="card animate-fade-in" style={{ width: '100%', maxWidth: '900px', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0', overflow: 'hidden', padding: 0 }}>
+            <div className="card animate-fade-in modal-card" style={{ width: '100%', maxWidth: '900px', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0', overflow: 'hidden', padding: 0 }}>
 
                 {/* Left Side: Inputs */}
                 <div style={{ padding: '2rem', background: 'rgba(255,255,255,0.02)' }}>
@@ -199,7 +199,7 @@ const LoanCalculator = ({ totalCapex, monthlySavings = 0, onClose, currentLead, 
                         {/* Loan Term Selector */}
                         <div>
                             <label className="label">Loan Term (Years)</label>
-                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.75rem' }}>
+                            <div className="keep-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.75rem' }}>
                                 {[1, 2, 3, 5].map(year => (
                                     <button
                                         key={year}
