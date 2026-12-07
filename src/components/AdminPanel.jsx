@@ -250,7 +250,7 @@ https://crs-worldwide.com
             const phaseVal = editPhase === '3-phase' ? '3-phase' : 'single';
             const size = calculateSystemSize(validAppliances, editOutageHours, phaseVal, constants);
             const money = calculateFinancials(size, { outageHoursPerDay: editOutageHours }, constants);
-            const hourlyResult = calculateHourlyEnergy(size, size.totalDailyEnergyWh, 'residential', validAppliances);
+            const hourlyResult = calculateHourlyEnergy(size, size.totalDailyEnergyWh, 'residential', validAppliances, constants);
 
             const updatedJson = {
                 systemSize: size,

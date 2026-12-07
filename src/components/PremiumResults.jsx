@@ -50,12 +50,15 @@ const PremiumResults = ({ systemSize, financials, comparisonData, hourlyData, ho
         const currentPeakW = systemSize.peakPowerW;
 
         // Future values
-        const syntheticProfile = [{
-            name: 'Projected Future Load',
-            quantity: 1,
-            watts: currentPeakW * growthFactor,
-            hours: (currentDailyWh * growthFactor) / (currentPeakW * growthFactor) // Preserve hours ratio
-        }];
+        // Prefer scaling the real load list so outage energy and motor surges stay accurate
+        const syntheticProfile = Array.isArray(systemSize.loads) && systemSize.loads.length > 0
+            ? systemSize.loads.map(l => ({ ...l, watts: l.watts * growthFactor }))
+            : [{
+                name: 'Projected Future Load',
+                quantity: 1,
+                watts: currentPeakW * growthFactor,
+                hours: currentPeakW > 0 ? currentDailyWh / currentPeakW : 0 // Preserve hours ratio
+            }];
 
         const currentPhase = is3Phase ? '3-phase' : '1-phase';
 

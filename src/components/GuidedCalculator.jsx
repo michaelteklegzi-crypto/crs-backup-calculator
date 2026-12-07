@@ -95,13 +95,9 @@ const GuidedCalculator = ({ userType, appliances, setAppliances, outageHours, se
     const [currentStep, setCurrentStep] = useState(1);
     const [activeCategory, setActiveCategory] = useState(null);
 
-    // Sync all appliances with outageHours so they match the system duration
-    useEffect(() => {
-        const needsSync = appliances.some(a => a.hours !== outageHours);
-        if (needsSync) {
-            setAppliances(appliances.map(a => ({ ...a, hours: outageHours })));
-        }
-    }, [outageHours, appliances, setAppliances]);
+    // Appliance `hours` are DAILY runtime (drives solar sizing and bill savings).
+    // Backup duration only drives battery sizing: each load is counted for
+    // min(its daily hours, backup duration) during an outage.
     const [editingLoad, setEditingLoad] = useState(null); // Load being configured { name, watts, qty ... }
 
     const dynamicCategories = React.useMemo(() => {
@@ -160,7 +156,7 @@ const GuidedCalculator = ({ userType, appliances, setAppliances, outageHours, se
     const isSelected = (name) => appliances.some(a => a.name === name);
 
     const handleAddCustomLoad = () => {
-        setEditingLoad({ name: '', watts: 100, quantity: 1, hours: outageHours, dutyCycle: 1, id: Date.now(), isCustom: true });
+        setEditingLoad({ name: '', watts: 100, quantity: 1, hours: 4, dutyCycle: 1, id: Date.now(), isCustom: true });
     };
 
     return (
@@ -277,7 +273,7 @@ const GuidedCalculator = ({ userType, appliances, setAppliances, outageHours, se
                         <div className="animate-fade-in">
                             <h2 style={{ fontSize: '1.75rem', marginBottom: '0.5rem', color: 'white' }}>Backup Duration</h2>
                             <p style={{ color: 'var(--color-text-muted)', marginBottom: '3rem' }}>
-                                How long do you need these appliances to run during a power outage?
+                                How long do outages usually last? The battery is sized so your selected appliances keep running for this long.
                             </p>
 
                             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '1.5rem', marginBottom: '3rem' }}>
@@ -376,6 +372,7 @@ const GuidedCalculator = ({ userType, appliances, setAppliances, outageHours, se
                                                 <div style={{ color: 'white' }}>{app.name}</div>
                                                 <div style={{ color: 'var(--color-text-muted)' }}>{app.watts}W</div>
                                                 <div style={{ color: 'var(--color-text-muted)' }}>x {app.quantity}</div>
+                                                <div style={{ color: 'var(--color-text-muted)' }}>{app.hours} h/day</div>
                                                 <button onClick={() => removeLoad(app.id)} style={{ color: '#ef4444', background: 'none', cursor: 'pointer', padding: 0 }}><Trash2 size={16} /></button>
                                             </div>
                                         ))
@@ -504,12 +501,18 @@ const GuidedCalculator = ({ userType, appliances, setAppliances, outageHours, se
 
                         <div className="form-group" style={{ marginBottom: '2rem' }}>
                             <label className="label">Daily Runtime Duration</label>
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', opacity: 0.5 }}>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
                                 <div style={{ display: 'flex', justifyContent: 'space-between', color: 'white', fontWeight: 600, marginBottom: '0.5rem' }}>
-                                    <span>{outageHours} Hours / Day (System Linked)</span>
+                                    <span>{editingLoad.hours ?? 0} Hours / Day</span>
                                 </div>
+                                <input
+                                    type="range" min="0.5" max="24" step="0.5"
+                                    value={editingLoad.hours ?? 1}
+                                    onChange={(e) => handleUpdateLoad(Number(e.target.value), 'hours')}
+                                    style={{ width: '100%', height: '6px', accentColor: 'var(--color-primary)' }}
+                                />
                                 <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
-                                    Appliance hours are automatically synced with your Backup Duration settings in the next step.
+                                    How long it runs on a normal day. During an outage it is counted for up to your backup duration.
                                 </div>
                             </div>
                         </div>
