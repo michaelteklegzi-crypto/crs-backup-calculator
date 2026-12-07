@@ -133,8 +133,8 @@ function App() {
             const size = calculateSystemSize(appliances, outageHours, phase, constants);
             const money = calculateFinancials(size, { outageHoursPerDay: outageHours }, constants);
             // Pass userType and appliances to determine specific load profile (e.g. coffee shop)
-            const hourlyResult = calculateHourlyEnergy(size, size.totalDailyEnergyWh, userType, appliances);
-            const optim = checkOptimality(size, outageHours);
+            const hourlyResult = calculateHourlyEnergy(size, size.totalDailyEnergyWh, userType, appliances, constants);
+            const optim = checkOptimality(size, outageHours, constants);
 
             if (!size || !money || !hourlyResult || !hourlyResult.data) {
                 console.error("Calculation returned incomplete data", { size, money, hourlyResult });
@@ -148,7 +148,7 @@ function App() {
                 hourlyData: hourlyResult.data,
                 hourlyNote: hourlyResult.note,
                 config: {
-                    appliances: appliances.map(a => ({ name: a.name, watts: a.watts, hours: a.hours, quantity: a.quantity, dutyCycle: a.dutyCycle || 1 })),
+                    appliances: appliances.map(a => ({ name: a.name, watts: a.watts, hours: a.hours, quantity: a.quantity, dutyCycle: a.dutyCycle ?? 1, surgeFactor: a.surgeFactor, backup: a.backup })),
                     outageHours,
                     phase,
                     userType

@@ -2,44 +2,47 @@
 
 This document outlines the core mathematical logic used by the CRS engine to size solar PV arrays, battery storage, and specifically the inverter sizing.
 
+## 0. Inputs per appliance
+| Field | Meaning |
+|---|---|
+| `watts`, `quantity` | Rated power and number of units |
+| `hours` | **Daily** runtime on a normal day (drives solar sizing and bill savings) |
+| `dutyCycle` | Share of that time it actually draws power (fridge compressor ≈ 0.3) |
+| `surgeFactor` | Optional start-up multiplier. If not set, motor/compressor loads (pump, fridge, AC, washing machine, grinder…) default to `MOTOR_SURGE_FACTOR` (3), everything else 1 |
+| `backup` | Optional. `false` = not powered during outages (excluded from battery and inverter) |
+| `backupHours` | Optional. Hours it runs during an outage. Default = min(daily hours, outage duration) |
+
+The system-level **outage duration** only affects the battery. It no longer overwrites appliance hours.
+
 ## 1. Load Profiling & Coincidence Factor
-The system first calculates the total raw power of all appliances running simultaneously. Since it's rare for every appliance to run at the exact same moment, we apply a **Coincidence Factor**:
-- **0.85 (85%)** for setups with 1-3 appliances.
-- **0.70 (70%)** for setups with > 3 appliances.
+The system first adds up the rated power of all backed-up appliances. Since they rarely all run at the same moment, a **coincidence factor** is applied. It falls smoothly with the number of units:
 
-To ensure safety, the system checks the single largest appliance (e.g., a heavy motor). The final `Peak Power` is the *greater* of either the coincident peak or the single largest load.
+`CF = max(0.60, 0.90 − 0.02 × (units − 1))` → 1 unit 0.90, 4 units 0.84, 10 units 0.72, 16+ units 0.60
 
-## 2. Inverter Sizing & 25% Buffer
-Once the `Peak Power` is established, the inverter is sized using the following steps:
+The final `Peak Power` is the *greater* of the coincident peak and the single largest appliance.
 
-1. **Calculate Required Rating**:
-   `Required Inverter kW = Peak Power (kW) × 1.25`
-   *(This adds a strict 25% safety buffer for inductive startup surges)*
+## 2. Inverter Sizing
+1. **Continuous:** `Peak Power × 1.25` (`INVERTER_OVERSIZE_FACTOR`)
+2. **Motor start-up:** `(Peak Power − largest motor + largest motor × surge factor) ÷ INVERTER_SURGE_RATING (2.0)`. Inverters can deliver about 2× their rating for a few seconds.
+3. Required rating = the larger of the two, rounded **up** to whole units: `SPEC_INVERTER_KW` (5 kW) single-phase, `SPEC_INVERTER_KW_3PH` (10 kW) three-phase.
 
-2. **Step-Rounding to Commercial Unit Sizes**:
-   Inverters are not manufactured in infinite sizes (e.g., you can't buy a 5.27kW inverter). The system rounds up to the nearest commercially available unit size based on the phase type:
-   - **Single-Phase**: Rounded UP to the nearest **5kW** increment.
-   - **Three-Phase**: Rounded UP to the nearest **10kW** increment.
-
-### Example Walkthrough (Why your sizing was 10kW)
-If your load profile had a calculated peak continuous load of **4,221W (4.22kW)** on a **Three-Phase** system:
-
-1. **Apply 25% Buffer**: 
-   `4.22kW × 1.25 = 5.27kW` (Required Inverter Rating)
-2. **Phase Rounding**: 
-   Because it is a 3-Phase system, the engine steps up to the nearest 10kW commercial unit block.
-   `5.27kW -> rounds up to 10kW`
-
-This results in a **10kW Inverter** being recommended for a 4.22kW load, which creates a **5.7kW headroom buffer**.
+Example: one 2.2 kW borehole pump → continuous 2.75 kW, surge (2.2 × 3) ÷ 2 = 3.3 kW → 5 kW inverter.
 
 ## 3. Battery Storage Sizing
-The battery bank is sized based on the user's required outage autonomy (e.g., 4h, 8h, 12h) and the Peak Power.
+1. **Outage energy:** `Σ watts × quantity × dutyCycle × min(daily hours, outage hours)` for backed-up loads
+2. **Usable capacity:** divide by `DEPTH_OF_DISCHARGE (0.90) × INVERTER_EFFICIENCY (0.93)`
+3. **Reserve:** add `BATTERY_RESERVE_PERCENT` (10 %) for ageing and unexpected use
+4. **Power check:** the bank must also be at least `Peak kW ÷ BATTERY_MAX_C_RATE (1.0)`
+5. Round **up** to whole `SPEC_BATTERY_KWH` (5 kWh) modules
 
-1. `Total Required Energy = Peak Power (kW) × Outage Hours`
-2. **Depth of Discharge (DoD) Buffer**: We divide by `0.90` (assuming 90% usable capacity for Lithium-Ion).
-3. **Step-Rounding**: Finally, the system rounds up to the nearest **5kWh** battery module increment.
+Example (3-bed villa preset, 4 h outage): 3.65 kWh drawn → 3.65 ÷ (0.9 × 0.93) × 1.1 = 4.8 kWh → **5 kWh**. The previous peak × hours method gave 15 kWh for the same home.
 
 ## 4. Solar PV Sizing
-1. **Calculate Daily Energy**: `Total Daily kWh = Sum of all (Watts × Hours)`
-2. **Raw PV Sizing**: `Daily kWh / (5.5 Peak Sun Hours × 0.85 System Efficiency)`
-3. **Step-Rounding**: The engine calculates the required number of 550W panels and ensures the total PV array is a realistic number of panels (rounding up to ensure full charge capability).
+1. **Daily energy:** `Σ watts × quantity × daily hours × dutyCycle`
+2. **Raw PV:** `Daily kWh ÷ (PEAK_SUN_HOURS 5.5 × SYSTEM_EFFICIENCY 0.85)`
+3. **Panels:** round up to whole `SPEC_PV_WATTAGE` (500 W) panels, minimum `MIN_PV_PANELS` (6)
+
+## 5. Hourly simulation
+The 24 h chart starts at 50 % state of charge and never discharges below the depth-of-discharge floor (10 % by default).
+
+All constants above can be overridden from the Admin panel. Tests in `src/utils/logic.test.js` lock in the expected results for the presets (`npm test`).

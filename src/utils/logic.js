@@ -3,19 +3,26 @@
  * Version 1.0
  */
 
-// Defaults based on standard engineering practices and prompt
-// Defaults based on standard engineering practices and prompt
+// Defaults based on standard engineering practices.
+// Every number the sizing engine uses lives here so the Admin panel can override it.
 export const DEFAULT_CONSTANTS = {
     // Solar Constants
     SYSTEM_EFFICIENCY: 0.85,
     DEPTH_OF_DISCHARGE: 0.90, // Lithium Ion assumed as "best tech"
     PEAK_SUN_HOURS: 5.5, // Average for Ethiopia
-    INVERTER_OVERSIZE_FACTOR: 1.25, // 25% buffer for startup surges
+    INVERTER_OVERSIZE_FACTOR: 1.25, // 25% continuous headroom
+    INVERTER_EFFICIENCY: 0.93, // DC -> AC conversion losses when running from battery
+    INVERTER_SURGE_RATING: 2.0, // Inverter can deliver 2x its rating for a few seconds (motor starts)
+    BATTERY_RESERVE_PERCENT: 10, // Extra margin for ageing / unexpected loads during an outage
+    BATTERY_MAX_C_RATE: 1.0, // Max continuous discharge (kW per kWh of battery)
+    MIN_PV_PANELS: 6, // Smallest array CRS installs
+    MOTOR_SURGE_FACTOR: 3, // Default start-up multiplier for motor / compressor loads
 
     // Component Unit Specifications (for sizing)
     SPEC_PV_WATTAGE: 500, // 500W Panel
     SPEC_BATTERY_KWH: 5,   // 5kWh Battery Unit
-    SPEC_INVERTER_KW: 5,   // 5kW Inverter Unit
+    SPEC_INVERTER_KW: 5,   // 5kW Inverter Unit (1-Phase)
+    SPEC_INVERTER_KW_3PH: 10, // 10kW Inverter Unit (3-Phase)
 
     // Component Unit Costs (ETB)
     COST_UNIT_PV_PANEL: 15000,
@@ -42,75 +49,134 @@ export const DEFAULT_CONSTANTS = {
     INFLATION_RATE: 0.15 // Fuel inflation
 };
 
-export function calculateSystemSize(loadProfile, outageHours, phase = 'unknown', constants = DEFAULT_CONSTANTS) {
-    // 1. Calculate Total Daily Energy (Wh) and Peak Power (W)
-    let totalDailyEnergyWh = 0;
-    let rawPeakPowerW = 0;
+// Appliances with motors or compressors draw several times their rated power when they start.
+const MOTOR_KEYWORDS = ['pump', 'fridge', 'refrigerator', 'freezer', 'compressor', 'air condition', 'a/c', 'washing', 'grinder', 'blender', 'motor', 'drill', 'mixer', 'fan'];
 
-    loadProfile.forEach(item => {
-        const dutyCycle = item.dutyCycle !== undefined ? item.dutyCycle : 1.0;
-        const dailyWh = item.watts * item.hours * item.quantity * dutyCycle;
-        totalDailyEnergyWh += dailyWh;
-        rawPeakPowerW += item.watts * item.quantity; // Sum of max potential
+/**
+ * Start-up multiplier for a load. Uses the item's own `surgeFactor` if set,
+ * otherwise guesses from the name (motor loads -> MOTOR_SURGE_FACTOR, everything else -> 1).
+ */
+export function getSurgeFactor(item, constants = DEFAULT_CONSTANTS) {
+    if (item.surgeFactor !== undefined && item.surgeFactor !== null && Number(item.surgeFactor) > 0) {
+        return Number(item.surgeFactor);
+    }
+    const name = (item.name || '').toLowerCase();
+    return MOTOR_KEYWORDS.some(k => name.includes(k)) ? (constants.MOTOR_SURGE_FACTOR ?? 3) : 1;
+}
+
+/**
+ * Share of connected load expected to run at the same moment.
+ * Falls smoothly from 0.90 (1 unit) to a floor of 0.60 (16+ units)
+ * instead of the old 0.85 -> 0.70 jump at the 4th appliance.
+ */
+export function getCoincidenceFactor(applianceCount) {
+    if (applianceCount <= 1) return 0.9;
+    return Math.max(0.6, 0.9 - 0.02 * (applianceCount - 1));
+}
+
+const num = (v, fallback = 0) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : fallback;
+};
+
+/**
+ * Sizes PV, battery and inverter.
+ *
+ * Inputs per load: watts, quantity, hours (DAILY runtime), dutyCycle,
+ * optional surgeFactor, optional backup (false = not powered during outages),
+ * optional backupHours (hours it runs during an outage; defaults to min(hours, outageHours)).
+ *
+ * - PV is sized from real DAILY energy.
+ * - Battery is sized from the energy the loads actually draw during the outage window.
+ * - Inverter covers continuous peak + 25% AND the start-up surge of the largest motor.
+ */
+export function calculateSystemSize(loadProfile, outageHours, phase = 'unknown', constants = DEFAULT_CONSTANTS) {
+    const c = { ...DEFAULT_CONSTANTS, ...constants };
+    const outage = Math.max(0, num(outageHours));
+
+    const loads = (loadProfile || []).map(item => ({
+        name: item.name || 'Load',
+        watts: Math.max(0, num(item.watts)),
+        quantity: Math.max(0, num(item.quantity, 1)),
+        hours: Math.min(24, Math.max(0, num(item.hours))),
+        dutyCycle: item.dutyCycle !== undefined ? Math.min(1, Math.max(0, num(item.dutyCycle, 1))) : 1.0,
+        backup: item.backup !== false,
+        backupHours: item.backupHours,
+        surgeFactor: getSurgeFactor(item, c)
+    }));
+
+    // 1. Daily energy (Wh), outage energy (Wh) and connected load (W)
+    let totalDailyEnergyWh = 0;
+    let backupEnergyWh = 0;
+    let rawPeakPowerW = 0;
+    let backupRawPeakW = 0;
+
+    loads.forEach(item => {
+        const runningW = item.watts * item.quantity;
+        totalDailyEnergyWh += runningW * item.hours * item.dutyCycle;
+        rawPeakPowerW += runningW;
+
+        if (item.backup) {
+            const hoursInOutage = item.backupHours !== undefined && item.backupHours !== null
+                ? Math.min(outage, Math.max(0, num(item.backupHours)))
+                : Math.min(outage, item.hours);
+            backupEnergyWh += runningW * hoursInOutage * item.dutyCycle;
+            backupRawPeakW += runningW;
+        }
     });
 
-    // Apply Coincidence Factor (Simultaneity)
-    // If we have many appliances, it's unlikely they all run at once.
-    // Factor decreases slightly as appliance count increases, but stays 1.0 for small setups.
-    const applianceCount = loadProfile.reduce((acc, item) => acc + item.quantity, 0);
-    const coincidenceFactor = applianceCount > 3 ? 0.7 : 0.85;
+    // 2. Coincident peak, never below the largest single appliance
+    const applianceCount = loads.reduce((acc, item) => acc + item.quantity, 0);
+    const coincidenceFactor = getCoincidenceFactor(applianceCount);
+    const backupLoads = loads.filter(l => l.backup && l.quantity > 0);
+    const maxSingleLoad = backupLoads.length > 0 ? Math.max(...backupLoads.map(i => i.watts)) : 0;
+    const peakPowerW = Math.max(backupRawPeakW * coincidenceFactor, maxSingleLoad);
 
-    // We keep a safety floor: largest single load must be supported 100%
-    const maxSingleLoad = loadProfile.length > 0 ? Math.max(...loadProfile.map(i => i.watts)) : 0;
-    const calculatedPeak = rawPeakPowerW * coincidenceFactor;
+    // 3. Motor start-up: biggest surge on top of everything else that is running
+    let surgePowerW = peakPowerW;
+    backupLoads.forEach(item => {
+        if (item.surgeFactor > 1) {
+            const startW = item.watts * item.surgeFactor;
+            surgePowerW = Math.max(surgePowerW, peakPowerW - item.watts + startW);
+        }
+    });
 
-    // Final Peak Power is either the calculated coincident peak OR the largest single load (whichever is higher)
-    // This prevents the factor from cutting below the requirements of a single heavy machine.
-    let peakPowerW = Math.max(calculatedPeak, maxSingleLoad);
+    // 4. PV: daily energy / (sun hours x efficiency)
+    const requiredPVKw = (totalDailyEnergyWh / 1000) / (c.PEAK_SUN_HOURS * c.SYSTEM_EFFICIENCY);
+    const numPanels = Math.max(c.MIN_PV_PANELS, Math.ceil((requiredPVKw * 1000) / c.SPEC_PV_WATTAGE));
+    const displayedPvKw = (numPanels * c.SPEC_PV_WATTAGE) / 1000;
 
-    // 2. Solar PV Sizing
-    // Daily Energy / (Sun Hours * Efficiency)
-    const requiredPVKw = (totalDailyEnergyWh / 1000) / (constants.PEAK_SUN_HOURS * constants.SYSTEM_EFFICIENCY);
+    // 5. Battery: outage energy / (DoD x inverter efficiency) + reserve,
+    //    and big enough to deliver the peak without exceeding its C-rate.
+    const energyBasedKwh = ((backupEnergyWh / 1000) / (c.DEPTH_OF_DISCHARGE * c.INVERTER_EFFICIENCY)) * (1 + c.BATTERY_RESERVE_PERCENT / 100);
+    const powerBasedKwh = c.BATTERY_MAX_C_RATE > 0 ? (peakPowerW / 1000) / c.BATTERY_MAX_C_RATE : 0;
+    const requiredBatteryKwh = outage > 0 ? Math.max(energyBasedKwh, powerBasedKwh) : 0;
+    const moduleKwh = c.SPEC_BATTERY_KWH;
+    const numBatteries = Math.max(1, Math.ceil(requiredBatteryKwh / moduleKwh - 1e-9));
+    const finalBatteryKwh = numBatteries * moduleKwh;
 
-    // 3. Battery Sizing
-    const requiredBatteryKwh = ((peakPowerW / 1000) * outageHours) / constants.DEPTH_OF_DISCHARGE;
+    // 6. Inverter: max(continuous x 1.25, surge / surge rating), rounded to unit size
+    const continuousKw = (peakPowerW / 1000) * c.INVERTER_OVERSIZE_FACTOR;
+    const surgeKw = (surgePowerW / 1000) / c.INVERTER_SURGE_RATING;
+    const requiredInverterKw = Math.max(continuousKw, surgeKw);
 
-    // 4. Inverter Sizing
-    // Use the potentially reduced peakPowerW
-    const requiredInverterKw = (peakPowerW / 1000) * constants.INVERTER_OVERSIZE_FACTOR;
-
-    // 5. Determine Unit Counts (Rounding up to multiple of units logic)
-
-    // a. PV Sizing (Multiple of 5 kW) - Relaxed
-    const rawPvKw = requiredPVKw;
-    const finalPvKw = Math.max(constants.SPEC_PV_WATTAGE * 6 / 1000, Math.ceil(rawPvKw));
-    const numPanels = Math.ceil((Math.max(3, rawPvKw) * 1000) / constants.SPEC_PV_WATTAGE);
-    const displayedPvKw = (numPanels * constants.SPEC_PV_WATTAGE) / 1000;
-
-    // b. Battery Sizing (Multiple of 5 kWh)
-    const rawBatteryKwh = requiredBatteryKwh;
-    const finalBatteryKwh = Math.max(5, Math.ceil(rawBatteryKwh / 5) * 5); // Min 5kWh
-    const numBatteries = Math.ceil(finalBatteryKwh / constants.SPEC_BATTERY_KWH);
-
-    // c. Inverter Sizing (Phase Dependent)
-    const rawInverterKw = requiredInverterKw;
-    let finalInverterKw, numInverters, is3Phase;
-
-    if (phase === '3-phase') {
-        is3Phase = true;
-        const unitSize = 10; // 10kW Unit for 3-Phase
-        finalInverterKw = Math.max(unitSize, Math.ceil(rawInverterKw / unitSize) * unitSize);
-        numInverters = Math.ceil(finalInverterKw / unitSize);
-    } else {
-        is3Phase = false;
-        const unitSize = constants.SPEC_INVERTER_KW; // 5kW Unit for Single Phase
-        finalInverterKw = Math.max(unitSize, Math.ceil(rawInverterKw / unitSize) * unitSize);
-        numInverters = Math.ceil(finalInverterKw / unitSize);
-    }
+    const is3Phase = phase === '3-phase';
+    const unitSize = is3Phase ? c.SPEC_INVERTER_KW_3PH : c.SPEC_INVERTER_KW;
+    const numInverters = Math.max(1, Math.ceil(requiredInverterKw / unitSize - 1e-9));
+    const finalInverterKw = numInverters * unitSize;
 
     return {
         totalDailyEnergyWh,
-        peakPowerW, // Coincident peak
+        backupEnergyWh,
+        peakPowerW, // Coincident peak of loads kept on during outages
+        surgePowerW,
+        coincidenceFactor,
+        loads,
+        requirements: {
+            pvKw: Number(requiredPVKw.toFixed(2)),
+            batteryKwh: Number(requiredBatteryKwh.toFixed(2)),
+            inverterKw: Number(requiredInverterKw.toFixed(2))
+        },
         recommended: {
             pvKw: Number(displayedPvKw.toFixed(2)), // Actual PV installed
             batteryKwh: finalBatteryKwh,
@@ -261,13 +327,15 @@ export function calculateFinancials(systemSize, userInputs, constants) {
     };
 }
 
-export function calculateHourlyEnergy(systemSize, totalDailyLoadWh, userType = 'residential', appliances = []) {
+export function calculateHourlyEnergy(systemSize, totalDailyLoadWh, userType = 'residential', appliances = [], constants = DEFAULT_CONSTANTS) {
     const { pvKw, batteryKwh } = systemSize.recommended;
+    const c = { ...DEFAULT_CONSTANTS, ...constants };
     const hourlyData = [];
 
     // Simulation state
-    let batterySoC = batteryKwh * 0.5 * 1000; // Start at 50% capacity (in Wh)
     const batteryCapacityWh = batteryKwh * 1000;
+    const minSoCWh = batteryCapacityWh * (1 - c.DEPTH_OF_DISCHARGE); // Never discharge below the DoD limit
+    let batterySoC = Math.max(batteryCapacityWh * 0.5, minSoCWh); // Start at 50% capacity (in Wh)
 
     // Detect Profile
     let distribution = [];
@@ -322,7 +390,7 @@ export function calculateHourlyEnergy(systemSize, totalDailyLoadWh, userType = '
         const hourOffset = i - 13;
         const sigma = 2.5; // Spread of sunlight
         const solarIntensity = Math.exp(-0.5 * (hourOffset / sigma) ** 2);
-        const solarGenWh = (pvKw * 1000 * 0.85) * solarIntensity;
+        const solarGenWh = (pvKw * 1000 * c.SYSTEM_EFFICIENCY) * solarIntensity;
 
         // 2. Calculate Load for this hour
         const baseLoadWh = totalDailyLoadWh * normalizedDist[i];
@@ -346,7 +414,7 @@ export function calculateHourlyEnergy(systemSize, totalDailyLoadWh, userType = '
         } else {
             // Deficit -> Discharge Battery
             const deficit = Math.abs(netEnergy);
-            const energyAvailable = batterySoC; // Can run to 0 for sim
+            const energyAvailable = Math.max(0, batterySoC - minSoCWh); // Stop at the DoD floor
             const dischargeAmount = Math.min(deficit, energyAvailable);
             batterySoC -= dischargeAmount;
             batteryFlow = -dischargeAmount;
@@ -372,35 +440,33 @@ export function calculateHourlyEnergy(systemSize, totalDailyLoadWh, userType = '
     };
 }
 
-export function checkOptimality(systemSize, outageHours) {
+export function checkOptimality(systemSize, outageHours, constants = DEFAULT_CONSTANTS) {
+    const c = { ...DEFAULT_CONSTANTS, ...constants };
     const { pvKw, batteryKwh, inverterKw } = systemSize.recommended;
     const warnings = [];
 
-    // 1. Battery Duration Analysis
-    // effective capacity at usage
-    const usableBatteryKwh = batteryKwh * 0.9; // Depth of discharge
-    // peak load estimation
-    const peakLoadKw = systemSize.peakPowerW / 1000;
+    const usableBatteryKwh = batteryKwh * c.DEPTH_OF_DISCHARGE * c.INVERTER_EFFICIENCY;
+    const peakLoadKw = (systemSize.peakPowerW || 0) / 1000;
+    const backupKwh = (systemSize.backupEnergyWh ?? (peakLoadKw * 1000 * outageHours)) / 1000;
 
-    // Duration at peak load
-    const durationAtPeak = usableBatteryKwh / peakLoadKw;
-
-    if (durationAtPeak < outageHours * 0.8) {
+    // 1. Battery: energy needed during the outage vs usable energy
+    if (backupKwh > usableBatteryKwh) {
         warnings.push({
             type: 'warning',
-            message: `Battery size (${batteryKwh} kWh) might be tight for ${outageHours} hours if running all appliances at once. Consider reducing load or increasing duration.`
+            message: `Battery size (${batteryKwh} kWh) is tight for ${outageHours} hours with the selected loads. Consider reducing load or adding a battery module.`
         });
     } else {
+        const hoursAtPeak = peakLoadKw > 0 ? usableBatteryKwh / peakLoadKw : Infinity;
         warnings.push({
             type: 'success',
-            message: `Battery provides excellent backup for ${outageHours} hours.`
+            message: hoursAtPeak >= outageHours
+                ? `Battery covers ${outageHours} hours even if everything runs at once.`
+                : `Battery covers ${outageHours} hours of normal use (about ${hoursAtPeak.toFixed(1)} h if everything runs at once).`
         });
     }
 
-    // 2. Solar Recharge Analysis
-    // Average daily gen
-    const dailyGenKwh = pvKw * 5.5 * 0.85;
-
+    // 2. Solar recharge
+    const dailyGenKwh = pvKw * c.PEAK_SUN_HOURS * c.SYSTEM_EFFICIENCY;
     if (dailyGenKwh < usableBatteryKwh) {
         warnings.push({
             type: 'warning',
@@ -409,21 +475,23 @@ export function checkOptimality(systemSize, outageHours) {
     } else {
         warnings.push({
             type: 'success',
-            message: `Solar Array is optimally sized to recharge the battery quickly.`
+            message: `Solar Array is sized to recharge the battery within a day.`
         });
     }
 
-    // 3. Inverter Headroom
-    const headroom = (inverterKw - peakLoadKw) / peakLoadKw;
-    if (headroom < 0.2) {
-        warnings.push({
-            type: 'warning',
-            message: `Inverter (${inverterKw} kW) is running close to capacity. Avoid adding more heavy appliances.`
-        });
+    // 3. Inverter headroom
+    if (peakLoadKw > 0) {
+        const headroom = (inverterKw - peakLoadKw) / peakLoadKw;
+        if (headroom < 0.2) {
+            warnings.push({
+                type: 'warning',
+                message: `Inverter (${inverterKw} kW) is running close to capacity. Avoid adding more heavy appliances.`
+            });
+        }
     }
 
-    // 4. Grid dependency check
-    if (dailyGenKwh > systemSize.totalDailyEnergyWh / 1000 * 1.5) {
+    // 4. Grid dependency
+    if (dailyGenKwh > (systemSize.totalDailyEnergyWh / 1000) * 1.5) {
         warnings.push({
             type: 'info',
             message: `System generates significantly more energy than daily use. You will reduce your grid bill to near zero.`
