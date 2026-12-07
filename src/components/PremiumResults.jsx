@@ -32,6 +32,11 @@ const PremiumResults = ({ systemSize, financials, comparisonData, hourlyData, ho
     }
 
     const { batteryKwh, inverterKw, pvKw, is3Phase } = systemSize.recommended;
+    const isBatteryOnly = systemSize.systemType === 'battery_only';
+    const c = { ...DEFAULT_CONSTANTS, ...constants };
+    const siteInfo = systemSize.site || {};
+    const chargerKw = Math.max(0.1, Math.min(inverterKw, batteryKwh * c.GRID_CHARGER_C_RATE));
+    const rechargeHours = ((systemSize.backupEnergyWh || 0) / 1000 / c.GRID_CHARGE_EFFICIENCY) / chargerKw;
     const { capexSolar, capexDiesel, analysis } = financials;
 
     const formatCurrency = (val) => new Intl.NumberFormat('en-ET', {
@@ -62,7 +67,7 @@ const PremiumResults = ({ systemSize, financials, comparisonData, hourlyData, ho
 
         const currentPhase = is3Phase ? '3-phase' : '1-phase';
 
-        const futureSize = calculateSystemSize(syntheticProfile, outageHours, currentPhase, constants);
+        const futureSize = calculateSystemSize(syntheticProfile, outageHours, currentPhase, constants, { systemType: systemSize.systemType, site: systemSize.site });
         const futureFinance = calculateFinancials(futureSize, { outageHoursPerDay: outageHours }, constants);
 
         setFutureData({
@@ -164,7 +169,7 @@ const PremiumResults = ({ systemSize, financials, comparisonData, hourlyData, ho
                             Power Architecture Report
                         </h1>
                     </div>
-                    <div style={{ display: 'flex', gap: '3rem', fontSize: '0.9rem', color: 'var(--color-text-muted)' }}>
+                    <div className="results-stats" style={{ display: 'flex', gap: '3rem', fontSize: '0.9rem', color: 'var(--color-text-muted)' }}>
                         <div>
                             <div style={{ fontSize: '1.5rem', fontWeight: 600, color: 'white' }}>{outageHours}h</div>
                             <div>Autonomy Target</div>
@@ -186,7 +191,7 @@ const PremiumResults = ({ systemSize, financials, comparisonData, hourlyData, ho
                     <CheckCircle size={12} color="var(--color-accent-emerald)" />
                     <span>Model Confidence: High</span>
                     <span style={{ margin: '0 4px', opacity: 0.3 }}>|</span>
-                    <span>Factors Applied: Inverter Eff. (95%), DoD (90%), Safety Buffer (15%)</span>
+                    <span>Factors applied: inverter eff. {Math.round(c.INVERTER_EFFICIENCY * 100)}%, DoD {Math.round(c.DEPTH_OF_DISCHARGE * 100)}%, battery ageing to {Math.round(c.BATTERY_EOL_CAPACITY * 100)}%{!isBatteryOnly && systemSize.pvEfficiency ? `, PV losses ${Math.round((1 - systemSize.pvEfficiency) * 100)}%` : ''}{!isBatteryOnly ? ` · ${siteInfo.name || 'Ethiopian average'}: ${siteInfo.annualPsh ?? c.PEAK_SUN_HOURS} sun h/day` : ' · grid-charged battery'}</span>
                 </div>
             </div>
 
@@ -218,7 +223,7 @@ const PremiumResults = ({ systemSize, financials, comparisonData, hourlyData, ho
                                 <div style={{ fontSize: '2rem', fontWeight: 700, color: 'white', marginBottom: '0.25rem' }}>
                                     {batteryKwh} <span style={{ fontSize: '1rem', fontWeight: 400, color: 'var(--color-text-muted)' }}>kWh</span>
                                 </div>
-                                <div style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>Usable Storage Capacity</div>
+                                <div style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>Battery Storage (nominal)</div>
                                 {technicalView && <div style={{ fontSize: '0.75rem', color: 'var(--color-secondary)', marginTop: '0.5rem' }}>LiFePO4 • 6000 Cycles</div>}
                             </div>
 
@@ -233,7 +238,19 @@ const PremiumResults = ({ systemSize, financials, comparisonData, hourlyData, ho
                                 {technicalView && <div style={{ fontSize: '0.75rem', color: 'var(--color-accent-electric-blue)', marginTop: '0.5rem' }}>Pure Sine Wave • 5ms Transfer</div>}
                             </div>
 
-                            {/* PV Array */}
+                            {isBatteryOnly ? (
+                            /* Grid charging (battery-only) */
+                            <div style={{ background: 'rgba(255,255,255,0.03)', borderRadius: '1rem', padding: '1.5rem', textAlign: 'center', border: '1px solid rgba(255,255,255,0.05)', position: 'relative', overflow: 'hidden' }}>
+                                <div style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '4px', background: '#eab308' }}></div>
+                                <Zap size={24} color="#eab308" style={{ marginBottom: '1rem', opacity: 0.8 }} />
+                                <div style={{ fontSize: '2rem', fontWeight: 700, color: 'white', marginBottom: '0.25rem' }}>
+                                    {rechargeHours.toFixed(1)} <span style={{ fontSize: '1rem', fontWeight: 400, color: 'var(--color-text-muted)' }}>h</span>
+                                </div>
+                                <div style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>Grid Recharge Time</div>
+                                <div style={{ fontSize: '0.8rem', color: '#eab308', marginTop: '0.5rem' }}>No solar panels · charged from the grid</div>
+                            </div>
+                            ) : (
+                            /* PV Array */
                             <div style={{ background: 'rgba(255,255,255,0.03)', borderRadius: '1rem', padding: '1.5rem', textAlign: 'center', border: '1px solid rgba(255,255,255,0.05)', position: 'relative', overflow: 'hidden' }}>
                                 <div style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '4px', background: 'var(--color-primary)' }}></div>
                                 <Sun size={24} color="var(--color-primary)" style={{ marginBottom: '1rem', opacity: 0.8 }} />
@@ -242,9 +259,15 @@ const PremiumResults = ({ systemSize, financials, comparisonData, hourlyData, ho
                                 </div>
                                 <div style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>PV Array Peak Power</div>
                                 <div style={{ fontSize: '0.8rem', color: 'var(--color-primary)', marginTop: '0.5rem' }}>
-                                    {systemSize.recommended.units.panels}x 500W Panels (Est. {systemSize.recommended.units.panels * 2.5} m²)
+                                    {systemSize.recommended.units.panels}x {c.SPEC_PV_WATTAGE}W Panels (Est. {systemSize.recommended.units.panels * 2.5} m²)
                                 </div>
+                                {siteInfo.annualPsh && (
+                                    <div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)', marginTop: '0.35rem' }}>
+                                        Sized for {siteInfo.designPsh ?? siteInfo.annualPsh} sun h/day{siteInfo.name ? ` at ${siteInfo.name}` : ' (Ethiopian average)'}
+                                    </div>
+                                )}
                             </div>
+                            )}
                         </div>
 
                         {/* System Diagram Simplification */}
@@ -259,7 +282,8 @@ const PremiumResults = ({ systemSize, financials, comparisonData, hourlyData, ho
                                         This {systemSize.recommended.inverterKw}kW architecture is sized to handle your peak continuous load of <strong>{formatNumber(systemSize.peakPowerW)}W</strong> with a <span style={{ color: 'var(--color-accent-emerald)', fontWeight: 600 }}>{(((systemSize.recommended.inverterKw * 1000 - systemSize.peakPowerW) / 1000).toFixed(1))}kW headroom buffer</span> for startup surges.
                                     </p>
                                     <p style={{ fontSize: '0.9rem', color: '#94a3b8', lineHeight: '1.6', marginTop: '0.5rem' }}>
-                                        The {systemSize.recommended.batteryKwh}kWh battery bank provides <strong>{outageHours} hours</strong> of guaranteed autonomy at full rated load, extending up to {Math.round(outageHours * 1.5)} hours under normal usage patterns.
+                                        The {systemSize.recommended.batteryKwh}kWh battery bank covers <strong>{outageHours} hours</strong> of outage with your selected appliances
+                                        {systemSize.backupEnergyWh !== undefined && <> (about {((systemSize.backupEnergyWh || 0) / 1000).toFixed(1)} kWh used, {((systemSize.recommended.batteryKwh * (constants.DEPTH_OF_DISCHARGE ?? 0.9) * (constants.INVERTER_EFFICIENCY ?? 0.93))).toFixed(1)} kWh usable)</>}.
                                     </p>
                                 </div>
                             </div>
@@ -268,7 +292,7 @@ const PremiumResults = ({ systemSize, financials, comparisonData, hourlyData, ho
                         {/* What-If Scenarios (New) */}
                         <div style={{ marginTop: '1rem' }}>
                             <button className="card hover:bg-white/5 transition-all" style={{ width: '100%', padding: '1rem', background: 'transparent', border: '1px solid var(--color-border-glass)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer' }} onClick={handleFutureScenario}>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', color: 'var(--color-text-highlight)' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', color: 'var(--color-text-highlight)', textAlign: 'left' }}>
                                     <Activity size={18} />
                                     <span style={{ fontSize: '0.9rem', fontWeight: 500 }}>Test Scenario: Add 20% Future Growth Buffer</span>
                                 </div>
@@ -323,6 +347,7 @@ const PremiumResults = ({ systemSize, financials, comparisonData, hourlyData, ho
                         </div>
 
                         {/* Performance Metrics & Narrative */}
+                        {!isBatteryOnly && (
                         <div style={{ marginTop: '2rem', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1.5rem' }}>
                             {/* Metric 1: Independence */}
                             <div style={{ background: 'rgba(255,255,255,0.03)', borderRadius: '1rem', padding: '1.25rem', border: '1px solid rgba(255,255,255,0.05)' }}>
@@ -366,6 +391,7 @@ const PremiumResults = ({ systemSize, financials, comparisonData, hourlyData, ho
                                 </div>
                             </div>
                         </div>
+                        )}
                     </div>
 
                 </div>
@@ -409,7 +435,7 @@ const PremiumResults = ({ systemSize, financials, comparisonData, hourlyData, ho
                                 </li>
                                 <li style={{ display: 'flex', gap: '0.75rem' }}>
                                     <div style={{ width: '4px', height: '4px', background: '#94a3b8', borderRadius: '50%', marginTop: '8px' }}></div>
-                                    <span><strong>Operational Savings:</strong> {financials.analysis.solarFraction}% reduction in utility bills.</span>
+                                    <span><strong>Operational Savings:</strong> {isBatteryOnly ? 'No generator fuel or noise during outages.' : `${financials.analysis.solarFraction}% reduction in utility bills.`}</span>
                                 </li>
                             </ul>
                         </div>
@@ -444,7 +470,7 @@ const PremiumResults = ({ systemSize, financials, comparisonData, hourlyData, ho
                                         <span>Hybrid Inverter</span> <span>{formatCurrency(financials.inverterCost)}</span>
                                     </div>
                                     <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem', fontSize: '0.9rem', color: '#cbd5e1' }}>
-                                        <span>PV Array</span> <span>{formatCurrency(financials.panelCost)}</span>
+                                        <span>PV Array</span> <span>{isBatteryOnly ? '—' : formatCurrency(financials.panelCost)}</span>
                                     </div>
                                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.9rem', color: '#cbd5e1' }}>
                                         <span>Install & BoS</span> <span>{formatCurrency(financials.installationCost)}</span>
@@ -466,8 +492,10 @@ const PremiumResults = ({ systemSize, financials, comparisonData, hourlyData, ho
                                     <div style={{ fontSize: '1.25rem', fontWeight: 700, color: 'white' }}>{financials.roiYears === 0 ? 'Immediate' : `${financials.roiYears} Years`}</div>
                                 </div>
                                 <div>
-                                    <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>Annual Savings</div>
-                                    <div style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--color-accent-emerald)' }}>{formatCurrency(analysis.annualBillSavings)}</div>
+                                    <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>Annual Savings vs Diesel</div>
+                                    <div style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--color-accent-emerald)' }}>
+                                        {formatCurrency(financials.monthlySavingsYear1 !== undefined ? financials.monthlySavingsYear1 * 12 : analysis.annualBillSavings)}
+                                    </div>
                                 </div>
                             </div>
 
@@ -482,6 +510,11 @@ const PremiumResults = ({ systemSize, financials, comparisonData, hourlyData, ho
                                 </div>
                                 <div style={{ marginTop: '0.75rem', fontSize: '0.85rem', color: 'var(--color-accent-emerald)', textAlign: 'right' }}>
                                     You save <strong>{formatCurrency(analysis.tco5YearDiesel - analysis.tco5YearSolar)}</strong> over 5 years.
+                                    {analysis.tcoLifetimeDiesel !== undefined && (
+                                        <div style={{ color: 'var(--color-text-muted)', marginTop: '0.25rem' }}>
+                                            Over {financials.analysisYears} years, including one battery replacement: <strong style={{ color: 'var(--color-accent-emerald)' }}>{formatCurrency(analysis.tcoLifetimeDiesel - analysis.tcoLifetimeSolar)}</strong>
+                                        </div>
+                                    )}
                                 </div>
                             </div>
                         </div>

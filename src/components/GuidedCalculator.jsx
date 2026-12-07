@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import SiteLocationPicker from './SiteLocationPicker';
 import {
     Zap, Home, Briefcase, Server, Monitor, Wifi,
     ArrowRight, ArrowLeft, Check, Plus, Trash2,
@@ -91,7 +92,7 @@ const STEPS = [
     { id: 3, label: 'Review' }
 ];
 
-const GuidedCalculator = ({ userType, appliances, setAppliances, outageHours, setOutageHours, phase, setPhase, applianceCatalog, isLoadingCatalog, onCalculate, onBack }) => {
+const GuidedCalculator = ({ userType, appliances, setAppliances, outageHours, setOutageHours, phase, setPhase, systemType = 'solar', setSystemType, site, setSite, defaultPsh, applianceCatalog, isLoadingCatalog, onCalculate, onBack }) => {
     const [currentStep, setCurrentStep] = useState(1);
     const [activeCategory, setActiveCategory] = useState(null);
 
@@ -119,7 +120,8 @@ const GuidedCalculator = ({ userType, appliances, setAppliances, outageHours, se
                 name: app.name,
                 watts: Number(app.watts),
                 hours: Number(app.hours),
-                dutyCycle: Number(app.duty_cycle || 1)
+                dutyCycle: Number(app.duty_cycle || 1),
+                ...(Number(app.surge_factor) > 0 ? { surgeFactor: Number(app.surge_factor) } : {})
             });
         });
         
@@ -149,7 +151,19 @@ const GuidedCalculator = ({ userType, appliances, setAppliances, outageHours, se
         setAppliances(prev => prev.filter(a => a.id !== id));
     };
 
+    // Which preset (if any) the current load list came from. Derived from the list itself,
+    // so it survives going back from the results page.
+    const [lastPreset, setLastPreset] = useState(null);
+    const sameLoads = (preset) => {
+        const a = appliances.map(x => `${x.name}|${x.quantity}`).sort().join(',');
+        const b = preset.loads.map(x => `${x.name}|${x.quantity ?? 1}`).sort().join(',');
+        return a === b;
+    };
+    const activePreset = PRESETS[userType].find(sameLoads) || null;
+    const modifiedPreset = !activePreset && lastPreset && appliances.length > 0 ? lastPreset : null;
+
     const applyPreset = (preset) => {
+        setLastPreset(preset);
         setAppliances(preset.loads.map(l => ({ ...l, id: Math.random() })));
     };
 
@@ -160,7 +174,7 @@ const GuidedCalculator = ({ userType, appliances, setAppliances, outageHours, se
     };
 
     return (
-        <div className="animate-fade-in" style={{ maxWidth: '1200px', margin: '0 auto', display: 'flex', gap: '2rem', minHeight: '80vh', alignItems: 'stretch' }}>
+        <div className="animate-fade-in guided-layout" style={{ maxWidth: '1200px', margin: '0 auto', display: 'flex', gap: '2rem', minHeight: '80vh', alignItems: 'stretch' }}>
 
             {/* LEFT: Main Content */}
             <div className="card" style={{ flex: 1, display: 'flex', flexDirection: 'column', background: 'var(--color-bg-charcoal)', border: '1px solid var(--color-border-glass)', padding: 0, overflow: 'hidden' }}>
@@ -168,7 +182,7 @@ const GuidedCalculator = ({ userType, appliances, setAppliances, outageHours, se
                 {/* Step Indicator */}
                 <div style={{ display: 'flex', alignItems: 'center', padding: '1.5rem', borderBottom: '1px solid var(--color-border-subtle)' }}>
                     <button onClick={onBack} style={{ marginRight: '1rem', background: 'none', color: 'var(--color-text-muted)', padding: 0 }}><ArrowLeft /></button>
-                    <div style={{ display: 'flex', gap: '2rem', flex: 1, justifyContent: 'center' }}>
+                    <div className="step-indicator" style={{ display: 'flex', gap: '2rem', flex: 1, justifyContent: 'center' }}>
                         {STEPS.map(step => (
                             <div key={step.id} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: currentStep === step.id ? 'white' : (currentStep > step.id ? 'var(--color-accent-emerald)' : 'var(--color-text-muted)') }}>
                                 <div style={{
@@ -185,12 +199,12 @@ const GuidedCalculator = ({ userType, appliances, setAppliances, outageHours, se
                 </div>
 
                 {/* Content Area */}
-                <div style={{ flex: 1, padding: '2rem', overflowY: 'auto' }}>
+                <div className="step-content" style={{ flex: 1, padding: '2rem', overflowY: 'auto' }}>
 
                     {/* STEP 1: LOAD SELECTION */}
                     {currentStep === 1 && (
                         <div className="animate-fade-in">
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', flexWrap: 'wrap', gap: '0.75rem' }}>
                                 <div>
                                     <h2 style={{ fontSize: '1.75rem', marginBottom: '0.5rem', color: 'white' }}>Define Critical Loads</h2>
                                     <p style={{ color: 'var(--color-text-muted)', marginBottom: '1rem' }}>
@@ -207,21 +221,38 @@ const GuidedCalculator = ({ userType, appliances, setAppliances, outageHours, se
                             </div>
 
                             {/* Presets */}
-                            <div style={{ display: 'flex', gap: '1rem', marginBottom: '2rem', overflowX: 'auto', paddingBottom: '0.5rem' }}>
-                                {PRESETS[userType].map((preset, i) => (
-                                    <button
-                                        key={i}
-                                        onClick={() => applyPreset(preset)}
-                                        style={{
-                                            padding: '0.75rem 1.25rem', borderRadius: '2rem', border: '1px solid var(--color-border-glass)',
-                                            background: 'rgba(255,255,255,0.03)', color: 'var(--color-text-muted)', fontSize: '0.85rem', whiteSpace: 'nowrap'
-                                        }}
-                                        className="hover:bg-white/5 hover:text-white hover:border-white/20 transition-all"
-                                    >
-                                        + {preset.label}
-                                    </button>
-                                ))}
+                            <div className="preset-row" style={{ display: 'flex', gap: '1rem', marginBottom: '2rem', overflowX: 'auto', paddingBottom: '0.5rem' }}>
+                                {PRESETS[userType].map((preset, i) => {
+                                    const selected = activePreset?.label === preset.label;
+                                    const modified = modifiedPreset?.label === preset.label;
+                                    return (
+                                        <button
+                                            key={i}
+                                            onClick={() => applyPreset(preset)}
+                                            aria-pressed={selected}
+                                            style={{
+                                                padding: '0.75rem 1.25rem', borderRadius: '2rem',
+                                                border: selected ? '2px solid var(--color-primary)' : modified ? '1px dashed var(--color-primary)' : '1px solid var(--color-border-glass)',
+                                                background: selected ? 'rgba(211, 47, 47, 0.18)' : 'rgba(255,255,255,0.03)',
+                                                color: selected || modified ? 'white' : 'var(--color-text-muted)',
+                                                fontWeight: selected ? 600 : 400,
+                                                fontSize: '0.85rem', whiteSpace: 'nowrap',
+                                                display: 'inline-flex', alignItems: 'center', gap: '0.4rem'
+                                            }}
+                                            className="hover:bg-white/5 hover:text-white hover:border-white/20 transition-all"
+                                        >
+                                            {selected ? <Check size={14} /> : '+'} {preset.label}
+                                        </button>
+                                    );
+                                })}
                             </div>
+                            {(activePreset || modifiedPreset) && (
+                                <div style={{ marginTop: '-1.25rem', marginBottom: '1.5rem', fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>
+                                    {activePreset
+                                        ? <>Profile loaded: <strong style={{ color: 'white' }}>{activePreset.label}</strong> ({appliances.length} appliances, highlighted below). Add or remove items to adjust.</>
+                                        : <>Based on <strong style={{ color: 'white' }}>{modifiedPreset.label}</strong>, with your changes ({appliances.length} appliances).</>}
+                                </div>
+                            )}
 
                             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '1.5rem' }}>
                                 {dynamicCategories.map(cat => (
@@ -276,11 +307,12 @@ const GuidedCalculator = ({ userType, appliances, setAppliances, outageHours, se
                                 How long do outages usually last? The battery is sized so your selected appliances keep running for this long.
                             </p>
 
-                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '1.5rem', marginBottom: '3rem' }}>
+                            <div className="keep-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '1.5rem', marginBottom: '3rem' }}>
                                 {[4, 8, 12].map(hrs => (
                                     <button
                                         key={hrs}
                                         onClick={() => setOutageHours(hrs)}
+                                        className="runtime-choice"
                                         style={{
                                             padding: '2rem', borderRadius: '1rem',
                                             border: outageHours === hrs ? '2px solid var(--color-accent-electric-blue)' : '1px solid var(--color-border-glass)',
@@ -320,6 +352,38 @@ const GuidedCalculator = ({ userType, appliances, setAppliances, outageHours, se
                             <p style={{ color: 'var(--color-text-muted)', marginBottom: '2rem' }}>
                                 Verify your load profile and connection type.
                             </p>
+
+                            {/* System type */}
+                            <div style={{ marginBottom: '2rem' }}>
+                                <h3 style={{ fontSize: '1.1rem', color: 'white', marginBottom: '1rem' }}>System Type</h3>
+                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+                                    {[
+                                        { id: 'solar', label: 'Solar + Battery', desc: 'Panels charge the battery and cut your daily grid bill.' },
+                                        { id: 'battery_only', label: 'Battery only (grid-charged)', desc: 'No panels. The grid charges the battery; it powers you when the grid fails.' }
+                                    ].map(opt => (
+                                        <button
+                                            key={opt.id}
+                                            onClick={() => setSystemType && setSystemType(opt.id)}
+                                            aria-pressed={systemType === opt.id}
+                                            style={{
+                                                padding: '1rem', borderRadius: '0.75rem', textAlign: 'left',
+                                                border: systemType === opt.id ? '2px solid var(--color-accent-electric-blue)' : '1px solid var(--color-border-glass)',
+                                                background: systemType === opt.id ? 'rgba(59, 130, 246, 0.1)' : 'rgba(255,255,255,0.02)',
+                                                color: systemType === opt.id ? 'white' : 'var(--color-text-muted)'
+                                            }}
+                                        >
+                                            <div style={{ fontWeight: 600, marginBottom: '0.25rem' }}>{opt.label}</div>
+                                            <div style={{ fontSize: '0.8rem' }}>{opt.desc}</div>
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+
+                            {systemType === 'solar' && (
+                                <div style={{ marginBottom: '2rem' }}>
+                                    <SiteLocationPicker value={site} onChange={setSite} defaultPsh={defaultPsh} />
+                                </div>
+                            )}
 
                             {/* Phase Selection */}
                             <div style={{ marginBottom: '2rem' }}>
@@ -362,13 +426,20 @@ const GuidedCalculator = ({ userType, appliances, setAppliances, outageHours, se
                             </div>
 
                             <div style={{ background: 'rgba(255,255,255,0.02)', borderRadius: '1rem', border: '1px solid var(--color-border-glass)', overflow: 'hidden' }}>
-                                <div style={{ padding: '1rem', background: 'rgba(255,255,255,0.03)', borderBottom: '1px solid var(--color-border-glass)', color: 'var(--color-text-muted)', fontSize: '0.9rem', fontWeight: 600 }}>Selected Appliances</div>
+                                <div style={{ padding: '1rem', background: 'rgba(255,255,255,0.03)', borderBottom: '1px solid var(--color-border-glass)', color: 'var(--color-text-muted)', fontSize: '0.9rem', fontWeight: 600 }}>
+                                    Selected Appliances
+                                    {(activePreset || modifiedPreset) && (
+                                        <span style={{ fontWeight: 400, marginLeft: '0.5rem' }}>
+                                            · {activePreset ? activePreset.label : `${modifiedPreset.label} (modified)`}
+                                        </span>
+                                    )}
+                                </div>
                                 <div style={{ maxHeight: '300px', overflowY: 'auto' }}>
                                     {appliances.length === 0 ? (
                                         <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--color-text-muted)' }}>No appliances selected.</div>
                                     ) : (
                                         appliances.map(app => (
-                                            <div key={app.id} style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 1fr 30px', gap: '1rem', padding: '1rem', borderBottom: '1px solid var(--color-border-glass)', alignItems: 'center' }}>
+                                            <div key={app.id} className="keep-grid" style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 1fr 30px', gap: '1rem', padding: '1rem', borderBottom: '1px solid var(--color-border-glass)', alignItems: 'center' }}>
                                                 <div style={{ color: 'white' }}>{app.name}</div>
                                                 <div style={{ color: 'var(--color-text-muted)' }}>{app.watts}W</div>
                                                 <div style={{ color: 'var(--color-text-muted)' }}>x {app.quantity}</div>
@@ -406,19 +477,20 @@ const GuidedCalculator = ({ userType, appliances, setAppliances, outageHours, se
             </div>
 
             {/* RIGHT: Live Summary Panel */}
-            <div className="card" style={{ width: '340px', background: 'var(--color-bg-charcoal)', border: '1px solid var(--color-border-glass)', display: 'flex', flexDirection: 'column', padding: '0', overflow: 'hidden' }}>
+            <div className="card guided-summary" style={{ width: '340px', background: 'var(--color-bg-charcoal)', border: '1px solid var(--color-border-glass)', display: 'flex', flexDirection: 'column', padding: '0', overflow: 'hidden' }}>
                 <div style={{ background: 'rgba(255,255,255,0.02)', padding: '1.5rem', borderBottom: '1px solid var(--color-border-glass)' }}>
                     <h3 style={{ fontSize: '0.9rem', textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--color-text-muted)', textAlign: 'center' }}>Live Logic</h3>
                 </div>
 
-                <div style={{ padding: '3rem 2rem', display: 'flex', flexDirection: 'column', justifyContent: 'center', flex: 1 }}>
+                <div className="summary-body" style={{ padding: '3rem 2rem', display: 'flex', flexDirection: 'column', justifyContent: 'center', flex: 1 }}>
                     <div style={{ marginBottom: '3rem', textAlign: 'center' }}>
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem', marginBottom: '1rem', color: 'var(--color-text-muted)' }}>
                             <Zap size={18} />
                             <span style={{ fontWeight: 500, fontSize: '0.9rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Peak Rating</span>
                         </div>
-                        <div style={{
+                        <div className="summary-big" style={{
                             fontSize: '4rem', fontWeight: 800,
+                            // see .summary-big on phones
                             color: 'var(--color-primary)', // Red for impact
                             lineHeight: 1,
                             textShadow: '0 0 30px rgba(211, 47, 47, 0.2)'
@@ -433,7 +505,7 @@ const GuidedCalculator = ({ userType, appliances, setAppliances, outageHours, se
                             <BarChart3 size={18} />
                             <span style={{ fontWeight: 500, fontSize: '0.9rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Daily Energy Demand</span>
                         </div>
-                        <div style={{ fontSize: '3rem', fontWeight: 700, color: 'white' }}>{dailyKwh.toFixed(1)}</div>
+                        <div className="summary-big" style={{ fontSize: '3rem', fontWeight: 700, color: 'white' }}>{dailyKwh.toFixed(1)}</div>
                         <div style={{ color: 'var(--color-text-muted)', fontSize: '1rem', marginTop: '0.5rem' }}>kWh / day</div>
                     </div>
                 </div>
@@ -454,7 +526,7 @@ const GuidedCalculator = ({ userType, appliances, setAppliances, outageHours, se
                     background: 'rgba(0,0,0,0.85)', backdropFilter: 'blur(8px)',
                     display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000
                 }}>
-                    <div className="card" style={{ width: '450px', background: '#1e1e1e', border: '1px solid var(--color-border-glass)', boxShadow: 'var(--shadow-premium)' }}>
+                    <div className="card modal-card" style={{ width: '450px', background: '#1e1e1e', border: '1px solid var(--color-border-glass)', boxShadow: 'var(--shadow-premium)' }}>
                         <div style={{ marginBottom: '1.5rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                             <h3 style={{ fontSize: '1.25rem', color: 'white' }}>
                                 {editingLoad.isCustom ? 'Add Custom Device' : `Configure ${editingLoad.name}`}

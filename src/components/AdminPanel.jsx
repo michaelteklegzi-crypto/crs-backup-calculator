@@ -10,7 +10,7 @@ import FieldAuditModule from './FieldAuditModule';
 import SolarmanDashboard from './SolarmanDashboard';
 
 const DESCRIPTIONS = {
-    SYSTEM_EFFICIENCY: "Overall system efficiency factor (0-1). Accounts for wire loss, etc.",
+    SYSTEM_EFFICIENCY: "Single PV efficiency factor, used only when itemised losses are off.",
     DEPTH_OF_DISCHARGE: "Usable battery capacity (0.9 = 90% for Li-ion).",
     PEAK_SUN_HOURS: "Average daily peak sun hours for the region.",
     INVERTER_OVERSIZE_FACTOR: "Ratio of Inverter Size to Peak Load (Safety margin).",
@@ -40,15 +40,38 @@ const DESCRIPTIONS = {
     GEN_BASE_KVA: "Size of the base generator (kVA). Its cost and fuel use are the minimum; larger generators scale up from it.",
     GEN_POWER_FACTOR: "Generator power factor (kW = kVA x PF).",
     GEN_MAX_LOADING: "Maximum planned generator loading (0.8 = 80%).",
-    GEN_IDLE_LPH_PER_KVA: "Fuel burned per kVA per hour just to keep the generator running (L/h).",
-    GEN_FUEL_L_PER_KWH: "Extra fuel per kWh the generator delivers (L/kWh).",
+    GEN_IDLE_LPH_PER_KVA: "From the genset datasheet: no-load fuel (L/h) divided by rated kVA.",
+    GEN_FUEL_L_PER_KWH: "From the genset datasheet: extra fuel per kWh delivered (slope of the fuel curve).",
     DISCOUNT_RATE: "Discount rate for net present value of savings (decimal).",
     INVERTER_EFFICIENCY: "Inverter efficiency when running from battery (0-1).",
     INVERTER_SURGE_RATING: "How many times its rating the inverter can deliver for a few seconds (motor starts).",
-    BATTERY_RESERVE_PERCENT: "Extra battery margin for ageing / unexpected use (%).",
+    BATTERY_RESERVE_PERCENT: "Optional extra battery margin on top of ageing (%). Usually 0.",
+    SETTINGS_VERSION: "Internal: version of these settings. Do not change.",
     BATTERY_MAX_C_RATE: "Maximum battery discharge rate (kW per kWh).",
     MIN_PV_PANELS: "Smallest number of panels installed.",
-    MOTOR_SURGE_FACTOR: "Default start-up multiplier for pumps, fridges, AC and other motor loads.",
+    MOTOR_SURGE_FACTOR: "Start-up multiplier for other motors: washing machines, blenders, grinders, fans (2-3x).",
+    COMPRESSOR_SURGE_FACTOR: "Start-up multiplier for compressors and pumps: fridges, freezers, AC, borehole pumps (4-6x).",
+    DEFAULT_SITE_TMAX: "Average daytime high (C) used when no site is chosen.",
+    PV_SIZE_TO_WORST_MONTH: "1 = size solar for the cloudiest month of the chosen site; 0 = annual average.",
+    PV_USE_ITEMISED_LOSSES: "1 = itemised PV losses + heat derating below; 0 = single System Efficiency.",
+    PV_LOSS_SOILING: "Dust on panels (share lost, e.g. 0.02).",
+    PV_LOSS_WIRING: "DC/AC cable losses (share).",
+    PV_LOSS_CONNECTIONS: "Connector losses (share).",
+    PV_LOSS_MISMATCH: "Panel-to-panel mismatch (share).",
+    PV_LOSS_LID: "Light-induced degradation in the first months (share).",
+    PV_TEMP_COEFF: "Panel power change per C above 25 C (from datasheet, e.g. -0.0035).",
+    PV_CELL_TEMP_RISE: "How much hotter panels run than the daytime high in full sun (C).",
+    PV_INVERTER_EFFICIENCY: "Solar inverter / MPPT efficiency.",
+    PV_DEGRADATION_RATE: "Panel output lost per year (0.005 = 0.5%).",
+    BATTERY_EOL_CAPACITY: "Capacity left at end of warranty; battery is sized to still cover the outage then (0.8 = 80%).",
+    BATTERY_LIFE_YEARS: "Year in which the battery is replaced in the lifetime cost comparison.",
+    BATTERY_REPLACEMENT_COST_FACTOR: "Replacement battery cost as a share of today's price (1 = same price).",
+    GRID_CHARGE_EFFICIENCY: "Round-trip efficiency when the battery is charged from the grid.",
+    GRID_CHARGER_C_RATE: "Grid charging power per kWh of battery (0.5 = half the battery per hour).",
+    COST_INSTALLATION_BATTERY_ONLY: "Installation cost for battery-only systems (no roof work, ETB).",
+    MAINTENANCE_ANNUAL_BATTERY_ONLY: "Annual maintenance for battery-only systems (ETB).",
+    GEN_BASE_KVA: "Size of the base comparison generator (kVA); its cost and fuel are the minimum.",
+    ANALYSIS_YEARS: "Years in the lifetime cost comparison (e.g. 15).",
     SPEC_INVERTER_KW_3PH: "Capacity of a single 3-Phase Inverter Unit (kW)."
 };
 
@@ -90,7 +113,7 @@ const AdminPanel = ({ constants, onUpdate, isOpen, onClose, applianceCatalog, fe
     const [newBank, setNewBank] = useState({ name: '', interest_rate: '' });
     
     // Appliance Form State
-    const [newAppliance, setNewAppliance] = useState({ name: '', watts: '', hours: '', duty_cycle: 1, user_type: 'residential', category_id: 'essential', category_label: 'Essential Loads' });
+    const [newAppliance, setNewAppliance] = useState({ name: '', watts: '', hours: '', duty_cycle: 1, surge_factor: '', user_type: 'residential', category_id: 'essential', category_label: 'Essential Loads' });
     const [editingAppliance, setEditingAppliance] = useState(null);
     const [editValues, setEditValues] = useState({ watts: '', duty_cycle: '' });
 
@@ -276,7 +299,9 @@ https://crs-worldwide.com
             const validAppliances = editAppliances.filter(a => a.watts > 0);
             if (validAppliances.length === 0) return alert('Add at least one appliance with wattage > 0.');
             const phaseVal = editPhase === '3-phase' ? '3-phase' : 'single';
-            const size = calculateSystemSize(validAppliances, editOutageHours, phaseVal, constants);
+            // Keep the proposal's original system type and site when recalculating
+            const prevSize = proposal?.analysis_json?.systemSize || {};
+            const size = calculateSystemSize(validAppliances, editOutageHours, phaseVal, constants, { systemType: prevSize.systemType, site: prevSize.site });
             const money = calculateFinancials(size, { outageHoursPerDay: editOutageHours }, constants);
             const hourlyResult = calculateHourlyEnergy(size, size.totalDailyEnergyWh, 'residential', validAppliances, constants);
 
@@ -443,12 +468,16 @@ https://crs-worldwide.com
     const handleAddAppliance = async (e) => {
         e.preventDefault();
         try {
-            const { error } = await supabase.from('appliances_catalog').insert([{
-                ...newAppliance,
+            const { surge_factor, ...rest } = newAppliance;
+            const row = {
+                ...rest,
                 watts: parseFloat(newAppliance.watts),
                 hours: parseFloat(newAppliance.hours),
                 duty_cycle: parseFloat(newAppliance.duty_cycle)
-            }]);
+            };
+            // Blank = worked out from the name (pumps/fridges 5x, other motors 3x, everything else 1x)
+            if (surge_factor !== '' && Number(surge_factor) > 0) row.surge_factor = parseFloat(surge_factor);
+            const { error } = await supabase.from('appliances_catalog').insert([row]);
             if (error) throw error;
             if(fetchApplianceCatalog) fetchApplianceCatalog();
             setNewAppliance({ ...newAppliance, name: '', watts: '', hours: '' });
@@ -525,16 +554,16 @@ https://crs-worldwide.com
             backgroundColor: 'rgba(0,0,0,0.85)', backdropFilter: 'blur(8px)',
             display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 9999
         }}>
-            <div className="card" style={{ width: '1000px', height: '90vh', display: 'flex', flexDirection: 'column', background: '#0f172a', border: '1px solid rgba(255,255,255,0.1)', padding: 0 }}>
+            <div className="card admin-card" style={{ width: '1000px', maxWidth: '100%', height: '90vh', display: 'flex', flexDirection: 'column', background: '#0f172a', border: '1px solid rgba(255,255,255,0.1)', padding: 0 }}>
 
                 {/* Header */}
                 <div style={{ padding: '1.5rem', borderBottom: '1px solid rgba(255,255,255,0.1)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <h2 style={{ fontSize: '1.25rem', fontWeight: 600, color: 'white', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
                         <Settings size={20} /> Admin Dashboard
                     </h2>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+                    <div className="admin-header-actions" style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
                         {currentUser && (
-                            <span style={{ color: '#94a3b8', fontSize: '0.85rem' }}>{currentUser.name} ({userRole})</span>
+                            <span className="hide-mobile" style={{ color: '#94a3b8', fontSize: '0.85rem' }}>{currentUser.name} ({userRole})</span>
                         )}
                         {onSignOut && (
                             <button onClick={onSignOut} className="btn-secondary" style={{ padding: '0.4rem 0.9rem', fontSize: '0.85rem' }}>
@@ -548,7 +577,7 @@ https://crs-worldwide.com
                 </div>
 
                 {/* Tabs */}
-                <div style={{ display: 'flex', borderBottom: '1px solid rgba(255,255,255,0.1)', flexWrap: 'wrap' }}>
+                <div className="admin-tabs" style={{ display: 'flex', borderBottom: '1px solid rgba(255,255,255,0.1)', flexWrap: 'wrap' }}>
                     <button
                         onClick={() => setActiveTab('field_audits')}
                         style={{
@@ -1182,6 +1211,10 @@ https://crs-worldwide.com
                                     <div>
                                         <label className="label">Duty Cycle (1.0 = 100%)</label>
                                         <input type="number" step="0.1" min="0.1" max="1" className="input-field" value={newAppliance.duty_cycle} onChange={e => setNewAppliance({...newAppliance, duty_cycle: e.target.value})} required />
+                                    </div>
+                                    <div>
+                                        <label className="label">Start-up surge (× running)</label>
+                                        <input type="number" step="0.5" min="1" max="10" className="input-field" placeholder="Auto from name" value={newAppliance.surge_factor} onChange={e => setNewAppliance({...newAppliance, surge_factor: e.target.value})} />
                                     </div>
                                     <div>
                                         <label className="label">User Type</label>

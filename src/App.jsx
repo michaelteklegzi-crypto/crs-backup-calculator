@@ -5,14 +5,14 @@ import Calculator from './components/Calculator';
 import GuidedCalculator from './components/GuidedCalculator';
 import Results from './components/Results'; // Keeping fallback just in case
 import PremiumResults from './components/PremiumResults';
-import AdminPanel from './components/AdminPanel';
+// Staff-only code (admin, field audits, PDF reports) loads only when a staff member opens it
+const AdminPanel = React.lazy(() => import('./components/AdminPanel'));
 import AdvisoryModal from './components/AdvisoryModal';
 import SiteVisitForm from './components/SiteVisitForm';
 import EnergyFlow from './components/EnergyFlow';
 import LoanCalculator from './components/LoanCalculator';
 import LanguageSwitcher from './components/LanguageSwitcher';
-import { generatePDFReport } from './utils/pdfExport';
-import { calculateSystemSize, calculateFinancials, calculateHourlyEnergy, checkOptimality, DEFAULT_CONSTANTS } from './utils/logic';
+import { calculateSystemSize, calculateFinancials, calculateHourlyEnergy, checkOptimality, DEFAULT_CONSTANTS, migrateSettings } from './utils/logic';
 import { supabase } from './utils/supabaseClient';
 
 // Simple Error Boundary Component
@@ -68,11 +68,11 @@ function App() {
         const loadSettings = async () => {
             const { data, error } = await supabase.from('app_settings').select('value').eq('id', 'constants').maybeSingle();
             if (!error && data?.value) {
-                setConstants({ ...DEFAULT_CONSTANTS, ...data.value });
+                setConstants({ ...DEFAULT_CONSTANTS, ...migrateSettings(data.value) });
                 return;
             }
             if (error) console.warn('Could not load shared settings:', error.message);
-            if (legacy) setConstants({ ...DEFAULT_CONSTANTS, ...legacy });
+            if (legacy) setConstants({ ...DEFAULT_CONSTANTS, ...migrateSettings(legacy) });
         };
         loadSettings();
     }, []);
@@ -98,6 +98,8 @@ function App() {
     const [appliances, setAppliances] = useState([]);
     const [outageHours, setOutageHours] = useState(4);
     const [phase, setPhase] = useState('unknown'); // '1-phase' | '3-phase' | 'unknown'
+    const [systemType, setSystemType] = useState('solar'); // 'solar' | 'battery_only'
+    const [site, setSite] = useState(null); // chosen installation site with its sun data
     const [results, setResults] = useState(null);
     const [warnings, setWarnings] = useState([]);
 
@@ -159,7 +161,7 @@ function App() {
     // Calculation Handler
     const handleCalculate = () => {
         try {
-            const size = calculateSystemSize(appliances, outageHours, phase, constants);
+            const size = calculateSystemSize(appliances, outageHours, phase, constants, { systemType, site: systemType === 'solar' ? site : null });
             const money = calculateFinancials(size, { outageHoursPerDay: outageHours }, constants);
             // Pass userType and appliances to determine specific load profile (e.g. coffee shop)
             const hourlyResult = calculateHourlyEnergy(size, size.totalDailyEnergyWh, userType, appliances, constants);
@@ -180,7 +182,9 @@ function App() {
                     appliances: appliances.map(a => ({ name: a.name, watts: a.watts, hours: a.hours, quantity: a.quantity, dutyCycle: a.dutyCycle ?? 1, surgeFactor: a.surgeFactor, backup: a.backup })),
                     outageHours,
                     phase,
-                    userType
+                    userType,
+                    systemType,
+                    site: systemType === 'solar' ? site : null
                 }
             });
             setWarnings(optim);
@@ -343,13 +347,14 @@ function App() {
                     WebkitBackdropFilter: 'blur(16px)',
                     borderBottom: '1px solid var(--color-border-glass)'
                 }}>
-                    <div className="container" style={{ minHeight: '90px', padding: '1rem 0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}>
+                    <div className="container header-bar" style={{ minHeight: '90px', padding: '1rem 2rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}>
                         <div
                             onClick={() => setStep(0)}
                             style={{ display: 'flex', alignItems: 'center', gap: '1rem', cursor: 'pointer' }}
                         >
                             <img
                                 src="/images/crs_logo.png"
+                                className="header-logo"
                                 alt="CRS Logo"
                                 style={{
                                     height: '80px',
@@ -361,7 +366,7 @@ function App() {
                             <span style={{ fontSize: '1.5rem', fontWeight: 800, color: 'white', letterSpacing: '1px' }}>CRS</span>
                         </div>
 
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+                        <div className="header-nav" style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
                             {/* Language Switcher */}
                             <LanguageSwitcher />
 
@@ -571,6 +576,11 @@ function App() {
                                 setOutageHours={setOutageHours}
                                 phase={phase}
                                 setPhase={setPhase}
+                                systemType={systemType}
+                                setSystemType={setSystemType}
+                                site={site}
+                                setSite={setSite}
+                                defaultPsh={constants.PEAK_SUN_HOURS}
                                 applianceCatalog={applianceCatalog}
                                 isLoadingCatalog={isLoadingCatalog}
                                 onCalculate={handleCalculate}
@@ -757,6 +767,8 @@ function App() {
                     </div>
                 )}
 
+                {isAdminOpen && (
+                <React.Suspense fallback={<div style={{ position: 'fixed', inset: 0, zIndex: 3000, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,0.7)', color: '#94a3b8' }}>Loading dashboard…</div>}>
                 <AdminPanel
                     isOpen={isAdminOpen}
                     onClose={() => setIsAdminOpen(false)}
@@ -769,6 +781,8 @@ function App() {
                     onSignOut={handleSignOut}
                     onPushToCalculator={handlePushToCalculator}
                 />
+                </React.Suspense>
+                )}
             </ErrorBoundary>
         </div>
     );

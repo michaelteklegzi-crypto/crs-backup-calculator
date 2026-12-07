@@ -1,62 +1,312 @@
 /**
- * CRS Backup Power Calculator Logic
- * Version 1.0
+ * CRS Backup Power Calculator - sizing & finance engine
+ *
+ * Method follows common industry practice (Trojan/IEEE battery sizing, NREL PVWatts losses,
+ * HOMER generator fuel curve). See calculation_methodology.md.
  */
 
-// Defaults based on standard engineering practices.
-// Every number the sizing engine uses lives here so the Admin panel can override it.
+// Every number the engine uses lives here so the Admin panel can override it.
 export const DEFAULT_CONSTANTS = {
-    // Solar Constants
-    SYSTEM_EFFICIENCY: 0.85,
-    DEPTH_OF_DISCHARGE: 0.90, // Lithium Ion assumed as "best tech"
-    PEAK_SUN_HOURS: 5.5, // Average for Ethiopia
-    INVERTER_OVERSIZE_FACTOR: 1.25, // 25% continuous headroom
-    INVERTER_EFFICIENCY: 0.93, // DC -> AC conversion losses when running from battery
-    INVERTER_SURGE_RATING: 2.0, // Inverter can deliver 2x its rating for a few seconds (motor starts)
-    BATTERY_RESERVE_PERCENT: 10, // Extra margin for ageing / unexpected loads during an outage
+    // ---- Solar resource (used when no site location is chosen) ----
+    PEAK_SUN_HOURS: 5.5, // Annual average for Ethiopia (kWh/m2/day)
+    DEFAULT_SITE_TMAX: 23, // Average daily max air temperature (C) when no site is chosen (Addis Ababa)
+    PV_SIZE_TO_WORST_MONTH: 0, // 1 = size the array for the cloudiest month, 0 = annual average
+
+    // ---- PV losses (itemised, NREL PVWatts style) ----
+    PV_USE_ITEMISED_LOSSES: 1, // 1 = losses below + heat derating, 0 = single SYSTEM_EFFICIENCY
+    SYSTEM_EFFICIENCY: 0.85, // Only used when PV_USE_ITEMISED_LOSSES = 0
+    PV_LOSS_SOILING: 0.02,
+    PV_LOSS_WIRING: 0.02,
+    PV_LOSS_CONNECTIONS: 0.005,
+    PV_LOSS_MISMATCH: 0.02,
+    PV_LOSS_LID: 0.015, // Light-induced degradation
+    PV_TEMP_COEFF: -0.0035, // Power change per C above 25 C (from panel datasheet)
+    PV_CELL_TEMP_RISE: 20, // Cell temperature above daily max air temperature in full sun (C)
+    PV_INVERTER_EFFICIENCY: 0.96, // DC -> AC for solar
+    PV_DEGRADATION_RATE: 0.005, // Panel output lost per year
+
+    // ---- Battery ----
+    DEPTH_OF_DISCHARGE: 0.90, // Lithium (LFP)
+    INVERTER_EFFICIENCY: 0.93, // DC -> AC when running from battery
+    BATTERY_EOL_CAPACITY: 0.80, // Capacity left at end of warranty; battery is sized so it still covers the outage then
+    BATTERY_RESERVE_PERCENT: 0, // Optional extra margin (%)
     BATTERY_MAX_C_RATE: 1.0, // Max continuous discharge (kW per kWh of battery)
-    MIN_PV_PANELS: 6, // Smallest array CRS installs
-    MOTOR_SURGE_FACTOR: 3, // Default start-up multiplier for motor / compressor loads
+    BATTERY_LIFE_YEARS: 12, // Battery replaced in this year of the lifetime analysis
+    BATTERY_REPLACEMENT_COST_FACTOR: 1.0, // Replacement cost as a share of today's battery cost
+    GRID_CHARGE_EFFICIENCY: 0.90, // Round trip when the battery is charged from the grid
+    GRID_CHARGER_C_RATE: 0.5, // Grid charging power per kWh of battery
 
-    // Component Unit Specifications (for sizing)
-    SPEC_PV_WATTAGE: 500, // 500W Panel
-    SPEC_BATTERY_KWH: 5,   // 5kWh Battery Unit
-    SPEC_INVERTER_KW: 5,   // 5kW Inverter Unit (1-Phase)
-    SPEC_INVERTER_KW_3PH: 10, // 10kW Inverter Unit (3-Phase)
+    // ---- Inverter ----
+    INVERTER_OVERSIZE_FACTOR: 1.25, // 25% continuous headroom
+    INVERTER_SURGE_RATING: 2.0, // Inverter can deliver 2x its rating for a few seconds
+    COMPRESSOR_SURGE_FACTOR: 5, // Fridges, freezers, AC, pumps (4-6x per industry guides)
+    MOTOR_SURGE_FACTOR: 3, // Washing machines, blenders, grinders, fans, drills (2-3x)
 
-    // Component Unit Costs (ETB)
+    // ---- Units ----
+    MIN_PV_PANELS: 6,
+    SPEC_PV_WATTAGE: 500,
+    SPEC_BATTERY_KWH: 5,
+    SPEC_INVERTER_KW: 5, // 1-Phase unit
+    SPEC_INVERTER_KW_3PH: 10, // 3-Phase unit
+
+    // ---- Costs (ETB) ----
     COST_UNIT_PV_PANEL: 15000,
     COST_UNIT_BATTERY: 180000,
-    COST_UNIT_INVERTER: 85000, // 5kW 1-Phase
-    COST_UNIT_INVERTER_3PH: 250000, // 10kW 3-Phase Default
-
-    // Other Costs
+    COST_UNIT_INVERTER: 85000,
+    COST_UNIT_INVERTER_3PH: 250000,
     COST_INSTALLATION_FLAT: 50000,
-    MAINTENANCE_ANNUAL_SOLAR: 5000, // Fixed annual maintenance for cleaning etc
+    COST_INSTALLATION_BATTERY_ONLY: 30000, // No roof work
+    MAINTENANCE_ANNUAL_SOLAR: 5000,
+    MAINTENANCE_ANNUAL_BATTERY_ONLY: 2000,
 
-    // Grid / Comparison Logic
-    GRID_PRICE_PER_KWH: 3, // Current Grid Tariff (Tier 1/2) - User can adjust
-    GRID_INFLATION_RATE: 0.12, // Annual grid price increase
+    // ---- Grid ----
+    GRID_PRICE_PER_KWH: 3,
+    GRID_INFLATION_RATE: 0.12,
 
-    // Financial Risk Management
-    EXCHANGE_RATE_HEDGE_PERCENT: 15, // Buffer for exchange rate volatility (%)
+    // ---- Financial risk ----
+    EXCHANGE_RATE_HEDGE_PERCENT: 15,
 
-    // Diesel Generator Comparison
-    GEN_AUTO_SIZE: 1, // 1 = scale the generator UP for larger loads, 0 = always use the base generator below
-    GEN_CAPEX: 650000, // Base generator cost (quality 10kVA silent diesel) - also the MINIMUM
+    // ---- Diesel generator comparison ----
+    GEN_AUTO_SIZE: 1, // 1 = scale the generator UP for larger loads, 0 = always the base generator
+    GEN_CAPEX: 650000, // Base generator cost (quality 10 kVA silent diesel) - also the MINIMUM
     GEN_FUEL_CONSUMPTION_LPH: 3.5, // Base generator fuel use - also the MINIMUM
-    GEN_BASE_KVA: 10, // Size of the base generator; larger loads scale cost and fuel from it
-    GEN_POWER_FACTOR: 0.8, // kW = kVA x power factor
-    GEN_MAX_LOADING: 0.8, // Don't plan to run a generator above 80% of rating
-    GEN_IDLE_LPH_PER_KVA: 0.08, // Fuel burned per kVA just to keep running (no load)
-    GEN_FUEL_L_PER_KWH: 0.27, // Extra fuel per kWh delivered
+    GEN_BASE_KVA: 10,
+    GEN_POWER_FACTOR: 0.8,
+    GEN_MAX_LOADING: 0.8,
+    GEN_IDLE_LPH_PER_KVA: 0.08, // From genset datasheet: no-load fuel (L/h) / rated kVA
+    GEN_FUEL_L_PER_KWH: 0.27, // From genset datasheet: extra fuel per kWh delivered
     GEN_MAINTENANCE_COST_PER_HOUR: 50,
-    FUEL_PRICE_PER_LITER: 100, // Adjusted market rate
+    FUEL_PRICE_PER_LITER: 100,
     INFLATION_RATE: 0.15, // Fuel inflation
 
-    // Investment appraisal
-    DISCOUNT_RATE: 0.15 // Used for net present value of savings
+    // ---- Investment appraisal ----
+    ANALYSIS_YEARS: 15,
+    DISCOUNT_RATE: 0.15,
+
+    SETTINGS_VERSION: 2 // Bump when a setting's meaning changes; see migrateSettings()
 };
+
+/**
+ * Upgrades settings saved by an older version of the app.
+ * v2: battery ageing (BATTERY_EOL_CAPACITY) replaced the 10% reserve, so an old saved reserve is reset
+ * to 0 to avoid counting the margin twice; MOTOR_SURGE_FACTOR now covers non-compressor motors only.
+ */
+export function migrateSettings(saved) {
+    if (!saved || typeof saved !== 'object') return {};
+    const out = { ...saved };
+    if (!(Number(out.SETTINGS_VERSION) >= 2)) {
+        out.BATTERY_RESERVE_PERCENT = 0;
+        out.MOTOR_SURGE_FACTOR = 3;
+        if (Number(out.SYSTEM_EFFICIENCY) === 0.85) delete out.SYSTEM_EFFICIENCY;
+        out.SETTINGS_VERSION = 2;
+    }
+    return out;
+}
+
+export const SYSTEM_TYPES = {
+    SOLAR: 'solar', // PV + battery + inverter
+    BATTERY_ONLY: 'battery_only' // Battery + inverter charged from the grid, used when the grid fails
+};
+
+const num = (v, fallback = 0) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : fallback;
+};
+
+// ---------------------------------------------------------------------------
+// Site & PV yield
+// ---------------------------------------------------------------------------
+
+/**
+ * Normalises a site object (from /api/solar-resource) or falls back to the defaults.
+ * Returns { annualPsh, worstPsh, worstMonth, monthlyPsh[12], tMax, name, isDefault }.
+ */
+export function resolveSite(site, constants = DEFAULT_CONSTANTS) {
+    const c = { ...DEFAULT_CONSTANTS, ...constants };
+    const monthly = Array.isArray(site?.monthlyPsh) && site.monthlyPsh.length === 12 ? site.monthlyPsh.map(v => num(v)) : null;
+    const annual = num(site?.annualPsh, 0) > 0 ? num(site.annualPsh) : (monthly ? monthly.reduce((a, b) => a + b, 0) / 12 : c.PEAK_SUN_HOURS);
+    let worst = num(site?.worstPsh, 0) > 0 ? num(site.worstPsh) : null;
+    let worstMonth = site?.worstMonth ?? null;
+    if (!worst && monthly) {
+        worst = Math.min(...monthly);
+        worstMonth = monthly.indexOf(worst);
+    }
+    return {
+        name: site?.name || null,
+        annualPsh: annual,
+        worstPsh: worst || annual,
+        worstMonth,
+        monthlyPsh: monthly,
+        tMax: num(site?.tMax, c.DEFAULT_SITE_TMAX),
+        isDefault: !site || !(num(site?.annualPsh, 0) > 0 || monthly)
+    };
+}
+
+/** AC kWh produced per kWp per sun-hour: itemised losses x heat derating x inverter efficiency. */
+export function pvSystemEfficiency(constants = DEFAULT_CONSTANTS, tMax) {
+    const c = { ...DEFAULT_CONSTANTS, ...constants };
+    if (!c.PV_USE_ITEMISED_LOSSES) return c.SYSTEM_EFFICIENCY;
+    const losses = 1 - (c.PV_LOSS_SOILING + c.PV_LOSS_WIRING + c.PV_LOSS_CONNECTIONS + c.PV_LOSS_MISMATCH + c.PV_LOSS_LID);
+    const cellTemp = num(tMax, c.DEFAULT_SITE_TMAX) + c.PV_CELL_TEMP_RISE;
+    const heat = Math.min(1, 1 + c.PV_TEMP_COEFF * (cellTemp - 25));
+    return losses * heat * c.PV_INVERTER_EFFICIENCY;
+}
+
+// ---------------------------------------------------------------------------
+// Loads
+// ---------------------------------------------------------------------------
+
+const COMPRESSOR_KEYWORDS = ['fridge', 'refrigerator', 'freezer', 'compressor', 'air condition', 'a/c', 'ac unit', 'pump', 'chiller', 'cooler'];
+const MOTOR_KEYWORDS = ['washing', 'grinder', 'blender', 'mixer', 'motor', 'drill', 'fan', 'vacuum', 'saw'];
+
+/**
+ * Start-up multiplier for a load. The item's own `surgeFactor` (from the appliance catalog or a
+ * field measurement) wins; otherwise compressor/pump loads get COMPRESSOR_SURGE_FACTOR,
+ * other motors MOTOR_SURGE_FACTOR, and everything else (lights, kettles, heaters, electronics) 1.
+ */
+export function getSurgeFactor(item, constants = DEFAULT_CONSTANTS) {
+    const c = { ...DEFAULT_CONSTANTS, ...constants };
+    const own = item?.surgeFactor ?? item?.surge_factor;
+    if (own !== undefined && own !== null && Number(own) > 0) return Number(own);
+    const name = (item?.name || '').toLowerCase();
+    if (COMPRESSOR_KEYWORDS.some(k => name.includes(k))) return c.COMPRESSOR_SURGE_FACTOR;
+    if (MOTOR_KEYWORDS.some(k => name.includes(k))) return c.MOTOR_SURGE_FACTOR;
+    return 1;
+}
+
+/**
+ * Share of connected load expected to run at the same moment.
+ * Falls smoothly from 0.90 (1 unit) to a floor of 0.60 (16+ units).
+ */
+export function getCoincidenceFactor(applianceCount) {
+    if (applianceCount <= 1) return 0.9;
+    return Math.max(0.6, 0.9 - 0.02 * (applianceCount - 1));
+}
+
+// ---------------------------------------------------------------------------
+// Sizing
+// ---------------------------------------------------------------------------
+
+/**
+ * Sizes PV (unless battery-only), battery and inverter.
+ *
+ * Per load: watts, quantity, hours (DAILY runtime), dutyCycle, optional surgeFactor,
+ * optional backup (false = not powered during outages), optional backupHours.
+ *
+ * options: { systemType: 'solar' | 'battery_only', site: {annualPsh, worstPsh, monthlyPsh, tMax, name} }
+ */
+export function calculateSystemSize(loadProfile, outageHours, phase = 'unknown', constants = DEFAULT_CONSTANTS, options = {}) {
+    const c = { ...DEFAULT_CONSTANTS, ...constants };
+    const outage = Math.max(0, num(outageHours));
+    const systemType = options.systemType === SYSTEM_TYPES.BATTERY_ONLY ? SYSTEM_TYPES.BATTERY_ONLY : SYSTEM_TYPES.SOLAR;
+    const site = resolveSite(options.site, c);
+
+    const loads = (loadProfile || []).map(item => ({
+        name: item.name || 'Load',
+        watts: Math.max(0, num(item.watts)),
+        quantity: Math.max(0, num(item.quantity, 1)),
+        hours: Math.min(24, Math.max(0, num(item.hours))),
+        dutyCycle: item.dutyCycle !== undefined ? Math.min(1, Math.max(0, num(item.dutyCycle, 1))) : 1.0,
+        backup: item.backup !== false,
+        backupHours: item.backupHours,
+        surgeFactor: getSurgeFactor(item, c)
+    }));
+
+    // 1. Daily energy, outage energy and connected load
+    let totalDailyEnergyWh = 0;
+    let backupEnergyWh = 0;
+    let backupRawPeakW = 0;
+    loads.forEach(item => {
+        const runningW = item.watts * item.quantity;
+        totalDailyEnergyWh += runningW * item.hours * item.dutyCycle;
+        if (item.backup) {
+            const hoursInOutage = item.backupHours !== undefined && item.backupHours !== null
+                ? Math.min(outage, Math.max(0, num(item.backupHours)))
+                : Math.min(outage, item.hours);
+            backupEnergyWh += runningW * hoursInOutage * item.dutyCycle;
+            backupRawPeakW += runningW;
+        }
+    });
+
+    // 2. Coincident peak, never below the largest single appliance
+    const applianceCount = loads.reduce((acc, item) => acc + item.quantity, 0);
+    const coincidenceFactor = getCoincidenceFactor(applianceCount);
+    const backupLoads = loads.filter(l => l.backup && l.quantity > 0);
+    const maxSingleLoad = backupLoads.length > 0 ? Math.max(...backupLoads.map(i => i.watts)) : 0;
+    const peakPowerW = Math.max(backupRawPeakW * coincidenceFactor, maxSingleLoad);
+
+    // 3. Motor start-up: biggest surge on top of everything else running
+    let surgePowerW = peakPowerW;
+    backupLoads.forEach(item => {
+        if (item.surgeFactor > 1) {
+            surgePowerW = Math.max(surgePowerW, peakPowerW - item.watts + item.watts * item.surgeFactor);
+        }
+    });
+
+    // 4. PV: daily energy / (design sun hours x PV efficiency)
+    const pvEfficiency = pvSystemEfficiency(c, site.tMax);
+    const designPsh = c.PV_SIZE_TO_WORST_MONTH ? site.worstPsh : site.annualPsh;
+    let requiredPVKw = 0, numPanels = 0, displayedPvKw = 0;
+    if (systemType === SYSTEM_TYPES.SOLAR) {
+        requiredPVKw = (totalDailyEnergyWh / 1000) / (designPsh * pvEfficiency);
+        numPanels = Math.max(c.MIN_PV_PANELS, Math.ceil((requiredPVKw * 1000) / c.SPEC_PV_WATTAGE - 1e-9));
+        displayedPvKw = (numPanels * c.SPEC_PV_WATTAGE) / 1000;
+    }
+
+    // 5. Battery: outage energy / (DoD x inverter eff. x end-of-life capacity) + reserve,
+    //    and big enough to deliver the peak within its C-rate.
+    const energyBasedKwh = ((backupEnergyWh / 1000) / (c.DEPTH_OF_DISCHARGE * c.INVERTER_EFFICIENCY * c.BATTERY_EOL_CAPACITY)) * (1 + c.BATTERY_RESERVE_PERCENT / 100);
+    const powerBasedKwh = c.BATTERY_MAX_C_RATE > 0 ? (peakPowerW / 1000) / c.BATTERY_MAX_C_RATE : 0;
+    const requiredBatteryKwh = outage > 0 ? Math.max(energyBasedKwh, powerBasedKwh) : 0;
+    const numBatteries = Math.max(1, Math.ceil(requiredBatteryKwh / c.SPEC_BATTERY_KWH - 1e-9));
+    const finalBatteryKwh = numBatteries * c.SPEC_BATTERY_KWH;
+
+    // 6. Inverter: max(continuous x 1.25, surge / surge rating), rounded to unit size
+    const continuousKw = (peakPowerW / 1000) * c.INVERTER_OVERSIZE_FACTOR;
+    const surgeKw = (surgePowerW / 1000) / c.INVERTER_SURGE_RATING;
+    const requiredInverterKw = Math.max(continuousKw, surgeKw);
+    const is3Phase = phase === '3-phase';
+    const unitSize = is3Phase ? c.SPEC_INVERTER_KW_3PH : c.SPEC_INVERTER_KW;
+    const numInverters = Math.max(1, Math.ceil(requiredInverterKw / unitSize - 1e-9));
+    const finalInverterKw = numInverters * unitSize;
+
+    return {
+        systemType,
+        totalDailyEnergyWh,
+        backupEnergyWh,
+        peakPowerW,
+        surgePowerW,
+        coincidenceFactor,
+        loads,
+        site: {
+            name: site.name,
+            annualPsh: Number(site.annualPsh.toFixed(2)),
+            worstPsh: Number(site.worstPsh.toFixed(2)),
+            worstMonth: site.worstMonth,
+            monthlyPsh: site.monthlyPsh,
+            tMax: site.tMax,
+            isDefault: site.isDefault,
+            designPsh: Number(designPsh.toFixed(2))
+        },
+        pvEfficiency: Number(pvEfficiency.toFixed(3)),
+        requirements: {
+            pvKw: Number(requiredPVKw.toFixed(2)),
+            batteryKwh: Number(requiredBatteryKwh.toFixed(2)),
+            inverterKw: Number(requiredInverterKw.toFixed(2))
+        },
+        recommended: {
+            pvKw: Number(displayedPvKw.toFixed(2)),
+            batteryKwh: finalBatteryKwh,
+            inverterKw: finalInverterKw,
+            is3Phase,
+            units: { panels: numPanels, batteries: numBatteries, inverters: numInverters }
+        }
+    };
+}
+
+// ---------------------------------------------------------------------------
+// Diesel generator comparison
+// ---------------------------------------------------------------------------
 
 const STANDARD_GEN_KVA = [5, 7.5, 10, 12.5, 15, 20, 25, 30, 40, 50, 60, 80, 100, 125, 150, 200, 250, 300, 400, 500];
 
@@ -93,299 +343,125 @@ export function sizeGenerator(systemSize, outageHoursPerDay, constants = DEFAULT
     };
 }
 
-// Appliances with motors or compressors draw several times their rated power when they start.
-const MOTOR_KEYWORDS = ['pump', 'fridge', 'refrigerator', 'freezer', 'compressor', 'air condition', 'a/c', 'washing', 'grinder', 'blender', 'motor', 'drill', 'mixer', 'fan'];
+
+// ---------------------------------------------------------------------------
+// Finance
+// ---------------------------------------------------------------------------
 
 /**
- * Start-up multiplier for a load. Uses the item's own `surgeFactor` if set,
- * otherwise guesses from the name (motor loads -> MOTOR_SURGE_FACTOR, everything else -> 1).
+ * CRS system vs diesel generator over ANALYSIS_YEARS (default 15).
+ * Includes panel degradation, battery replacement in BATTERY_LIFE_YEARS, grid & fuel inflation.
+ * Battery-only systems pay for grid energy (with charging losses) to refill the battery.
  */
-export function getSurgeFactor(item, constants = DEFAULT_CONSTANTS) {
-    if (item.surgeFactor !== undefined && item.surgeFactor !== null && Number(item.surgeFactor) > 0) {
-        return Number(item.surgeFactor);
-    }
-    const name = (item.name || '').toLowerCase();
-    return MOTOR_KEYWORDS.some(k => name.includes(k)) ? (constants.MOTOR_SURGE_FACTOR ?? 3) : 1;
-}
-
-/**
- * Share of connected load expected to run at the same moment.
- * Falls smoothly from 0.90 (1 unit) to a floor of 0.60 (16+ units)
- * instead of the old 0.85 -> 0.70 jump at the 4th appliance.
- */
-export function getCoincidenceFactor(applianceCount) {
-    if (applianceCount <= 1) return 0.9;
-    return Math.max(0.6, 0.9 - 0.02 * (applianceCount - 1));
-}
-
-const num = (v, fallback = 0) => {
-    const n = Number(v);
-    return Number.isFinite(n) ? n : fallback;
-};
-
-/**
- * Sizes PV, battery and inverter.
- *
- * Inputs per load: watts, quantity, hours (DAILY runtime), dutyCycle,
- * optional surgeFactor, optional backup (false = not powered during outages),
- * optional backupHours (hours it runs during an outage; defaults to min(hours, outageHours)).
- *
- * - PV is sized from real DAILY energy.
- * - Battery is sized from the energy the loads actually draw during the outage window.
- * - Inverter covers continuous peak + 25% AND the start-up surge of the largest motor.
- */
-export function calculateSystemSize(loadProfile, outageHours, phase = 'unknown', constants = DEFAULT_CONSTANTS) {
-    const c = { ...DEFAULT_CONSTANTS, ...constants };
-    const outage = Math.max(0, num(outageHours));
-
-    const loads = (loadProfile || []).map(item => ({
-        name: item.name || 'Load',
-        watts: Math.max(0, num(item.watts)),
-        quantity: Math.max(0, num(item.quantity, 1)),
-        hours: Math.min(24, Math.max(0, num(item.hours))),
-        dutyCycle: item.dutyCycle !== undefined ? Math.min(1, Math.max(0, num(item.dutyCycle, 1))) : 1.0,
-        backup: item.backup !== false,
-        backupHours: item.backupHours,
-        surgeFactor: getSurgeFactor(item, c)
-    }));
-
-    // 1. Daily energy (Wh), outage energy (Wh) and connected load (W)
-    let totalDailyEnergyWh = 0;
-    let backupEnergyWh = 0;
-    let rawPeakPowerW = 0;
-    let backupRawPeakW = 0;
-
-    loads.forEach(item => {
-        const runningW = item.watts * item.quantity;
-        totalDailyEnergyWh += runningW * item.hours * item.dutyCycle;
-        rawPeakPowerW += runningW;
-
-        if (item.backup) {
-            const hoursInOutage = item.backupHours !== undefined && item.backupHours !== null
-                ? Math.min(outage, Math.max(0, num(item.backupHours)))
-                : Math.min(outage, item.hours);
-            backupEnergyWh += runningW * hoursInOutage * item.dutyCycle;
-            backupRawPeakW += runningW;
-        }
-    });
-
-    // 2. Coincident peak, never below the largest single appliance
-    const applianceCount = loads.reduce((acc, item) => acc + item.quantity, 0);
-    const coincidenceFactor = getCoincidenceFactor(applianceCount);
-    const backupLoads = loads.filter(l => l.backup && l.quantity > 0);
-    const maxSingleLoad = backupLoads.length > 0 ? Math.max(...backupLoads.map(i => i.watts)) : 0;
-    const peakPowerW = Math.max(backupRawPeakW * coincidenceFactor, maxSingleLoad);
-
-    // 3. Motor start-up: biggest surge on top of everything else that is running
-    let surgePowerW = peakPowerW;
-    backupLoads.forEach(item => {
-        if (item.surgeFactor > 1) {
-            const startW = item.watts * item.surgeFactor;
-            surgePowerW = Math.max(surgePowerW, peakPowerW - item.watts + startW);
-        }
-    });
-
-    // 4. PV: daily energy / (sun hours x efficiency)
-    const requiredPVKw = (totalDailyEnergyWh / 1000) / (c.PEAK_SUN_HOURS * c.SYSTEM_EFFICIENCY);
-    const numPanels = Math.max(c.MIN_PV_PANELS, Math.ceil((requiredPVKw * 1000) / c.SPEC_PV_WATTAGE));
-    const displayedPvKw = (numPanels * c.SPEC_PV_WATTAGE) / 1000;
-
-    // 5. Battery: outage energy / (DoD x inverter efficiency) + reserve,
-    //    and big enough to deliver the peak without exceeding its C-rate.
-    const energyBasedKwh = ((backupEnergyWh / 1000) / (c.DEPTH_OF_DISCHARGE * c.INVERTER_EFFICIENCY)) * (1 + c.BATTERY_RESERVE_PERCENT / 100);
-    const powerBasedKwh = c.BATTERY_MAX_C_RATE > 0 ? (peakPowerW / 1000) / c.BATTERY_MAX_C_RATE : 0;
-    const requiredBatteryKwh = outage > 0 ? Math.max(energyBasedKwh, powerBasedKwh) : 0;
-    const moduleKwh = c.SPEC_BATTERY_KWH;
-    const numBatteries = Math.max(1, Math.ceil(requiredBatteryKwh / moduleKwh - 1e-9));
-    const finalBatteryKwh = numBatteries * moduleKwh;
-
-    // 6. Inverter: max(continuous x 1.25, surge / surge rating), rounded to unit size
-    const continuousKw = (peakPowerW / 1000) * c.INVERTER_OVERSIZE_FACTOR;
-    const surgeKw = (surgePowerW / 1000) / c.INVERTER_SURGE_RATING;
-    const requiredInverterKw = Math.max(continuousKw, surgeKw);
-
-    const is3Phase = phase === '3-phase';
-    const unitSize = is3Phase ? c.SPEC_INVERTER_KW_3PH : c.SPEC_INVERTER_KW;
-    const numInverters = Math.max(1, Math.ceil(requiredInverterKw / unitSize - 1e-9));
-    const finalInverterKw = numInverters * unitSize;
-
-    return {
-        totalDailyEnergyWh,
-        backupEnergyWh,
-        peakPowerW, // Coincident peak of loads kept on during outages
-        surgePowerW,
-        coincidenceFactor,
-        loads,
-        requirements: {
-            pvKw: Number(requiredPVKw.toFixed(2)),
-            batteryKwh: Number(requiredBatteryKwh.toFixed(2)),
-            inverterKw: Number(requiredInverterKw.toFixed(2))
-        },
-        recommended: {
-            pvKw: Number(displayedPvKw.toFixed(2)), // Actual PV installed
-            batteryKwh: finalBatteryKwh,
-            inverterKw: finalInverterKw,
-            is3Phase: is3Phase,
-            units: {
-                panels: numPanels,
-                batteries: numBatteries,
-                inverters: numInverters
-            }
-        }
-    };
-}
-
 export function calculateFinancials(systemSize, userInputs, constantsIn = DEFAULT_CONSTANTS) {
-    const constants = { ...DEFAULT_CONSTANTS, ...constantsIn };
+    const c = { ...DEFAULT_CONSTANTS, ...constantsIn };
     const { units, pvKw, is3Phase } = systemSize.recommended;
     const { outageHoursPerDay } = userInputs;
+    const batteryOnly = systemSize.systemType === SYSTEM_TYPES.BATTERY_ONLY;
+    const years = Math.max(1, Math.round(num(c.ANALYSIS_YEARS, 15)));
 
-    // 1. CAPEX: Solar System
-    const costPV = units.panels * constants.COST_UNIT_PV_PANEL;
-    const costBattery = units.batteries * constants.COST_UNIT_BATTERY;
+    // 1. CAPEX
+    const costPV = units.panels * c.COST_UNIT_PV_PANEL;
+    const costBattery = units.batteries * c.COST_UNIT_BATTERY;
+    const costInverter = units.inverters * (is3Phase ? c.COST_UNIT_INVERTER_3PH : c.COST_UNIT_INVERTER);
+    const installation = batteryOnly ? c.COST_INSTALLATION_BATTERY_ONLY : c.COST_INSTALLATION_FLAT;
+    const totalCapexSolar = costPV + costBattery + costInverter + installation;
 
-    // Choose Inverter Cost based on Phase
-    const costInverter = units.inverters * (is3Phase ? constants.COST_UNIT_INVERTER_3PH : constants.COST_UNIT_INVERTER);
-
-    const totalCapexSolar = costPV + costBattery + costInverter + constants.COST_INSTALLATION_FLAT;
-
-    // 2. CAPEX: Diesel Generator (sized to the same load)
-    const generator = sizeGenerator(systemSize, outageHoursPerDay, constants);
+    const generator = sizeGenerator(systemSize, outageHoursPerDay, c);
     const totalCapexDiesel = generator.capex;
 
-    // 3. Operational Costs (OPEX) Setup
+    // 2. Energy
     const dailyLoadKwh = systemSize.totalDailyEnergyWh / 1000;
     const annualLoadKwh = dailyLoadKwh * 365;
-
-    // Diesel Scenario:
-    // - Outage Consumption: Covered by Diesel
-    // - Normal Consumption: Covered by Grid
     const dailyOutageKwh = systemSize.backupEnergyWh !== undefined
-        ? systemSize.backupEnergyWh / 1000 // Energy actually used during outages
-        : (outageHoursPerDay / 24) * dailyLoadKwh; // Approximation for old saved results
+        ? systemSize.backupEnergyWh / 1000
+        : (outageHoursPerDay / 24) * dailyLoadKwh;
     const annualOutageKwh = dailyOutageKwh * 365;
-    const annualGridKwh_DieselScenario = annualLoadKwh - annualOutageKwh;
+    const annualGridKwh_DieselScenario = Math.max(0, annualLoadKwh - annualOutageKwh);
 
     const dailyFuelLiters = generator.fuelLph * outageHoursPerDay;
-    const annualFuelCostStart = dailyFuelLiters * 365 * constants.FUEL_PRICE_PER_LITER;
-    const annualGenMaintenance = outageHoursPerDay * 365 * constants.GEN_MAINTENANCE_COST_PER_HOUR;
+    const annualFuelCostStart = dailyFuelLiters * 365 * c.FUEL_PRICE_PER_LITER;
+    const annualGenMaintenance = outageHoursPerDay * 365 * c.GEN_MAINTENANCE_COST_PER_HOUR;
 
-    // Solar Scenario:
-    // - Generation: Covered by Solar
-    // - Deficit: Covered by Grid (Residual)
-    // - Outage: Covered by Battery (already paid for in Capex)
-    const annualSolarGenKwh = pvKw * constants.PEAK_SUN_HOURS * constants.SYSTEM_EFFICIENCY * 365; // Simple Self-Consumption Model
-    const annualGridKwh_SolarScenario = Math.max(0, annualLoadKwh - annualSolarGenKwh);
+    const site = resolveSite(systemSize.site, c);
+    const pvEff = systemSize.pvEfficiency ?? pvSystemEfficiency(c, site.tMax);
+    const annualSolarYear1 = batteryOnly ? 0 : pvKw * site.annualPsh * pvEff * 365;
+    // Battery-only: outage energy is bought from the grid, plus charging losses
+    const chargingLossKwh = batteryOnly ? annualOutageKwh * (1 / c.GRID_CHARGE_EFFICIENCY - 1) : 0;
+    const maintenance = batteryOnly ? c.MAINTENANCE_ANNUAL_BATTERY_ONLY : c.MAINTENANCE_ANNUAL_SOLAR;
+
+    const gridKwhSolarPath = (year) => {
+        const solar = annualSolarYear1 * Math.pow(1 - c.PV_DEGRADATION_RATE, year - 1);
+        return Math.max(0, annualLoadKwh - solar) + chargingLossKwh;
+    };
 
     let cumulativeSolar = totalCapexSolar;
     let cumulativeDiesel = totalCapexDiesel;
+    const comparisonData = [{ year: 0, Solar: Math.round(cumulativeSolar), Diesel: Math.round(cumulativeDiesel), SolarYearly: 0, DieselYearly: 0 }];
 
-    const comparisonData = [];
+    for (let year = 1; year <= years; year++) {
+        const gridRate = Math.pow(1 + c.GRID_INFLATION_RATE, year - 1);
+        const fuelRate = Math.pow(1 + c.INFLATION_RATE, year - 1);
 
-    // YEAR 0
-    comparisonData.push({
-        year: 0,
-        Solar: Math.round(cumulativeSolar),
-        Diesel: Math.round(cumulativeDiesel),
-        SolarYearly: 0,
-        DieselYearly: 0
-    });
-
-    for (let year = 1; year <= 7; year++) {
-        // Inflation factors
-        const gridRate = Math.pow(1 + constants.GRID_INFLATION_RATE, year - 1);
-        const fuelRate = Math.pow(1 + constants.INFLATION_RATE, year - 1);
-
-        // --- Diesel Path Costs ---
-        // 1. Grid Bill
-        const gridCostDiesel = annualGridKwh_DieselScenario * constants.GRID_PRICE_PER_KWH * gridRate;
-        // 2. Generator OpEx (Fuel + Maint)
-        const genCost = (annualFuelCostStart * fuelRate) + annualGenMaintenance;
-        const yearlyDiesel = gridCostDiesel + genCost;
+        const yearlyDiesel = annualGridKwh_DieselScenario * c.GRID_PRICE_PER_KWH * gridRate
+            + annualFuelCostStart * fuelRate + annualGenMaintenance;
+        const batteryReplacement = year === Math.round(c.BATTERY_LIFE_YEARS) ? costBattery * c.BATTERY_REPLACEMENT_COST_FACTOR : 0;
+        const yearlySolar = maintenance + gridKwhSolarPath(year) * c.GRID_PRICE_PER_KWH * gridRate + batteryReplacement;
 
         cumulativeDiesel += yearlyDiesel;
-
-        // --- Solar Path Costs ---
-        // 1. Residual Grid Bill
-        const gridCostSolar = annualGridKwh_SolarScenario * constants.GRID_PRICE_PER_KWH * gridRate;
-        // 2. Maintenance
-        const yearlySolar = constants.MAINTENANCE_ANNUAL_SOLAR + gridCostSolar;
-
         cumulativeSolar += yearlySolar;
-
         comparisonData.push({
             year,
             Solar: Math.round(cumulativeSolar),
             Diesel: Math.round(cumulativeDiesel),
             SolarYearly: Math.round(yearlySolar),
-            DieselYearly: Math.round(yearlyDiesel)
+            DieselYearly: Math.round(yearlyDiesel),
+            batteryReplacement: Math.round(batteryReplacement)
         });
     }
 
-    // ROI
+    // Payback
     const roiEntry = comparisonData.find(y => y.Solar < y.Diesel);
-    const roiYears = roiEntry ? roiEntry.year : "7+";
-
-    // Payback in months (straight-line within the crossover year)
+    const roiYears = roiEntry ? roiEntry.year : `${years}+`;
     let paybackMonths = null;
     for (let i = 1; i < comparisonData.length; i++) {
         const prevGap = comparisonData[i - 1].Solar - comparisonData[i - 1].Diesel;
         const gap = comparisonData[i].Solar - comparisonData[i].Diesel;
         if (prevGap <= 0) { paybackMonths = 0; break; }
-        if (gap <= 0) {
-            paybackMonths = Math.round(((i - 1) + prevGap / (prevGap - gap)) * 12);
-            break;
-        }
+        if (gap <= 0) { paybackMonths = Math.round(((i - 1) + prevGap / (prevGap - gap)) * 12); break; }
     }
 
-    // Savings: diesel path minus solar path
     const year1Savings = comparisonData[1].DieselYearly - comparisonData[1].SolarYearly;
     const monthlySavingsYear1 = Math.round(year1Savings / 12);
     let npvSavings = -(totalCapexSolar - totalCapexDiesel);
     for (let y = 1; y < comparisonData.length; y++) {
-        npvSavings += (comparisonData[y].DieselYearly - comparisonData[y].SolarYearly) / Math.pow(1 + constants.DISCOUNT_RATE, y);
+        npvSavings += (comparisonData[y].DieselYearly - comparisonData[y].SolarYearly) / Math.pow(1 + c.DISCOUNT_RATE, y);
     }
 
-    // --- REPORTING METRICS ---
-    // 1. Operational Cost Snapshot (Year 3)
-    // Year 3 is 2 years of inflation after Year 1 base
-    const gridRateY3 = Math.pow(1 + constants.GRID_INFLATION_RATE, 2);
-    const fuelRateY3 = Math.pow(1 + constants.INFLATION_RATE, 2);
-
-    const year3GridCostDiesel = annualGridKwh_DieselScenario * constants.GRID_PRICE_PER_KWH * gridRateY3;
-    const year3GenCost = (dailyFuelLiters * 365 * constants.FUEL_PRICE_PER_LITER * fuelRateY3) + annualGenMaintenance;
-    const year3TotalDiesel = Math.round(year3GridCostDiesel + year3GenCost);
-
-    const year3GridCostSolar = annualGridKwh_SolarScenario * constants.GRID_PRICE_PER_KWH * gridRateY3;
-    const year3TotalSolar = Math.round(constants.MAINTENANCE_ANNUAL_SOLAR + year3GridCostSolar);
-
-    // 2. Utility Bill Savings (Year 1 Estimate)
-    const annualBillSavings = Math.round((annualGridKwh_DieselScenario - annualGridKwh_SolarScenario) * constants.GRID_PRICE_PER_KWH);
-
-    // 3. Solar Fraction / Self-Sufficiency
-    let solarFraction = 100;
-    if (annualLoadKwh > 0) {
-        solarFraction = Math.min(100, Math.round(((annualLoadKwh - annualGridKwh_SolarScenario) / annualLoadKwh) * 100));
-    }
-
-    // 4. TCO 5 Years
-    // Force explicit summation to be sure and clear
-    // Solar TCO = Capex + (Maintenance * 5) + (Residual Grid * 5 corrected for inflation)
-    const tco5YearSolar = comparisonData.find(d => d.year === 5)?.Solar || (totalCapexSolar + (constants.MAINTENANCE_ANNUAL_SOLAR * 5));
-    const tco5YearDiesel = comparisonData.find(d => d.year === 5)?.Diesel || 0;
+    // Reporting metrics
+    const at = (y) => comparisonData.find(d => d.year === Math.min(y, years));
+    const gridRateY3 = Math.pow(1 + c.GRID_INFLATION_RATE, 2);
+    const fuelRateY3 = Math.pow(1 + c.INFLATION_RATE, 2);
+    const year3TotalDiesel = Math.round(annualGridKwh_DieselScenario * c.GRID_PRICE_PER_KWH * gridRateY3 + annualFuelCostStart * fuelRateY3 + annualGenMaintenance);
+    const year3TotalSolar = Math.round(maintenance + gridKwhSolarPath(3) * c.GRID_PRICE_PER_KWH * gridRateY3);
+    const annualBillSavings = Math.round((annualGridKwh_DieselScenario - gridKwhSolarPath(1)) * c.GRID_PRICE_PER_KWH);
+    const solarFraction = annualLoadKwh > 0 && !batteryOnly
+        ? Math.min(100, Math.round((Math.min(annualSolarYear1, annualLoadKwh) / annualLoadKwh) * 100))
+        : 0;
 
     return {
+        systemType: systemSize.systemType || SYSTEM_TYPES.SOLAR,
         capexSolar: totalCapexSolar,
         capexDiesel: totalCapexDiesel,
-        // Detailed Breakdown
         panelCost: costPV,
         batteryCost: costBattery,
         inverterCost: costInverter,
-        installationCost: constants.COST_INSTALLATION_FLAT,
+        installationCost: installation,
         roiYears,
         paybackMonths,
         monthlySavingsYear1,
         npvSavings: Math.round(npvSavings),
+        analysisYears: years,
         generator,
         comparisonData,
         analysis: {
@@ -393,27 +469,32 @@ export function calculateFinancials(systemSize, userInputs, constantsIn = DEFAUL
             year3TotalSolar,
             annualBillSavings,
             solarFraction,
-            tco5YearSolar,
-            tco5YearDiesel
+            annualSolarKwh: Math.round(annualSolarYear1),
+            tco5YearSolar: at(5).Solar,
+            tco5YearDiesel: at(5).Diesel,
+            tcoLifetimeSolar: at(years).Solar,
+            tcoLifetimeDiesel: at(years).Diesel
         }
     };
 }
 
+// ---------------------------------------------------------------------------
+// 24-hour simulation
+// ---------------------------------------------------------------------------
+
 export function calculateHourlyEnergy(systemSize, totalDailyLoadWh, userType = 'residential', appliances = [], constants = DEFAULT_CONSTANTS) {
     const { pvKw, batteryKwh } = systemSize.recommended;
     const c = { ...DEFAULT_CONSTANTS, ...constants };
+    const site = resolveSite(systemSize.site, c);
+    const pvEff = systemSize.pvEfficiency ?? pvSystemEfficiency(c, site.tMax);
     const hourlyData = [];
 
-    // Simulation state
     const batteryCapacityWh = batteryKwh * 1000;
-    const minSoCWh = batteryCapacityWh * (1 - c.DEPTH_OF_DISCHARGE); // Never discharge below the DoD limit
-    let batterySoC = Math.max(batteryCapacityWh * 0.5, minSoCWh); // Start at 50% capacity (in Wh)
+    const minSoCWh = batteryCapacityWh * (1 - c.DEPTH_OF_DISCHARGE);
+    let batterySoC = Math.max(batteryCapacityWh * 0.5, minSoCWh);
 
-    // Detect Profile
     let distribution = [];
     let note = "";
-
-    // Check for Coffee Shop indicators (SME + Espresso/Comm Fridge/Grinder)
     const isCoffeeShop = userType === 'sme' && appliances.some(a =>
         a.name.toLowerCase().includes('espresso') ||
         a.name.toLowerCase().includes('grinder') ||
@@ -453,45 +534,30 @@ export function calculateHourlyEnergy(systemSize, totalDailyLoadWh, userType = '
     }
 
     // Normalize distribution to ensures sum is exactly 1.0 reduces drift
-    const sumDist = distribution.reduce((a, b) => a + b, 0);
-    const normalizedDist = distribution.map(v => v / sumDist);
+    const sumDist = distribution.reduce((a, b) => a + b, 0); const normalizedDist = distribution.map(v => v / sumDist);
+
+    // Solar: bell curve centred on 13:00, scaled so the day's total = kWp x sun hours x PV efficiency
+    const sigma = 2.5;
+    const shape = Array.from({ length: 24 }, (_, i) => Math.exp(-0.5 * ((i - 13) / sigma) ** 2));
+    const shapeSum = shape.reduce((a, b) => a + b, 0);
+    const dailySolarWh = pvKw * 1000 * site.annualPsh * pvEff;
 
     for (let i = 0; i < 24; i++) {
-        // 1. Calculate Solar Generation for this hour (Simple Gaussian centered at 13:00)
-        // Peak is roughly pvKw (derated slightly for realism 85%)
-        const hourOffset = i - 13;
-        const sigma = 2.5; // Spread of sunlight
-        const solarIntensity = Math.exp(-0.5 * (hourOffset / sigma) ** 2);
-        const solarGenWh = (pvKw * 1000 * c.SYSTEM_EFFICIENCY) * solarIntensity;
-
-        // 2. Calculate Load for this hour
-        const baseLoadWh = totalDailyLoadWh * normalizedDist[i];
-        let loadWh = baseLoadWh;
-
-        // 3. Battery Logic
-        let netEnergy = solarGenWh - loadWh;
-        let gridImport = 0;
-        let gridExport = 0;
-        let batteryFlow = 0; // +Charging, -Discharging
+        const solarGenWh = dailySolarWh * (shape[i] / shapeSum);
+        const loadWh = totalDailyLoadWh * normalizedDist[i];
+        const netEnergy = solarGenWh - loadWh;
+        let gridImport = 0, gridExport = 0, batteryFlow = 0;
 
         if (netEnergy > 0) {
-            // Surplus -> Charge Battery
-            const spaceInBattery = batteryCapacityWh - batterySoC;
-            const chargeAmount = Math.min(netEnergy, spaceInBattery);
+            const chargeAmount = Math.min(netEnergy, batteryCapacityWh - batterySoC);
             batterySoC += chargeAmount;
             batteryFlow = chargeAmount;
-
-            // Remaining -> Grid Export / Wasted
             gridExport = netEnergy - chargeAmount;
         } else {
-            // Deficit -> Discharge Battery
-            const deficit = Math.abs(netEnergy);
-            const energyAvailable = Math.max(0, batterySoC - minSoCWh); // Stop at the DoD floor
-            const dischargeAmount = Math.min(deficit, energyAvailable);
+            const deficit = -netEnergy;
+            const dischargeAmount = Math.min(deficit, Math.max(0, batterySoC - minSoCWh));
             batterySoC -= dischargeAmount;
             batteryFlow = -dischargeAmount;
-
-            // Remaining -> Grid Import / Generator
             gridImport = deficit - dischargeAmount;
         }
 
@@ -499,76 +565,76 @@ export function calculateHourlyEnergy(systemSize, totalDailyLoadWh, userType = '
             hour: `${i}:00`,
             solar: Math.round(solarGenWh),
             load: Math.round(loadWh),
-            batteryState: Math.round((batterySoC / batteryCapacityWh) * 100), // %
+            batteryState: batteryCapacityWh > 0 ? Math.round((batterySoC / batteryCapacityWh) * 100) : 0,
             batteryFlow: Math.round(batteryFlow),
             gridImport: Math.round(gridImport),
             gridExport: Math.round(gridExport)
         });
     }
 
-    return {
-        data: hourlyData,
-        note
-    };
+    if (systemSize.systemType === SYSTEM_TYPES.BATTERY_ONLY) {
+        note = 'Battery-only system: the battery is charged from the grid and powers your loads when the grid fails. ' + note;
+    }
+    return { data: hourlyData, note };
 }
+
+// ---------------------------------------------------------------------------
+// Design checks
+// ---------------------------------------------------------------------------
 
 export function checkOptimality(systemSize, outageHours, constants = DEFAULT_CONSTANTS) {
     const c = { ...DEFAULT_CONSTANTS, ...constants };
     const { pvKw, batteryKwh, inverterKw } = systemSize.recommended;
+    const batteryOnly = systemSize.systemType === SYSTEM_TYPES.BATTERY_ONLY;
+    const site = resolveSite(systemSize.site, c);
+    const pvEff = systemSize.pvEfficiency ?? pvSystemEfficiency(c, site.tMax);
     const warnings = [];
 
-    const usableBatteryKwh = batteryKwh * c.DEPTH_OF_DISCHARGE * c.INVERTER_EFFICIENCY;
+    const usableNowKwh = batteryKwh * c.DEPTH_OF_DISCHARGE * c.INVERTER_EFFICIENCY;
+    const usableEolKwh = usableNowKwh * c.BATTERY_EOL_CAPACITY;
     const peakLoadKw = (systemSize.peakPowerW || 0) / 1000;
     const backupKwh = (systemSize.backupEnergyWh ?? (peakLoadKw * 1000 * outageHours)) / 1000;
 
-    // 1. Battery: energy needed during the outage vs usable energy
-    if (backupKwh > usableBatteryKwh) {
-        warnings.push({
-            type: 'warning',
-            message: `Battery size (${batteryKwh} kWh) is tight for ${outageHours} hours with the selected loads. Consider reducing load or adding a battery module.`
-        });
+    // 1. Battery covers the outage, today and at end of warranty
+    if (backupKwh > usableNowKwh) {
+        warnings.push({ type: 'warning', message: `Battery (${batteryKwh} kWh) is tight for ${outageHours} hours with the selected loads. Consider reducing load or adding a module.` });
+    } else if (backupKwh > usableEolKwh) {
+        warnings.push({ type: 'warning', message: `Battery covers ${outageHours} hours today, but not after ageing to ${Math.round(c.BATTERY_EOL_CAPACITY * 100)}% capacity. Consider one more module.` });
     } else {
-        const hoursAtPeak = peakLoadKw > 0 ? usableBatteryKwh / peakLoadKw : Infinity;
-        warnings.push({
-            type: 'success',
-            message: hoursAtPeak >= outageHours
-                ? `Battery covers ${outageHours} hours even if everything runs at once.`
-                : `Battery covers ${outageHours} hours of normal use (about ${hoursAtPeak.toFixed(1)} h if everything runs at once).`
-        });
+        warnings.push({ type: 'success', message: `Battery covers ${outageHours} hours of outage, even after ageing to ${Math.round(c.BATTERY_EOL_CAPACITY * 100)}% capacity.` });
     }
 
-    // 2. Solar recharge
-    const dailyGenKwh = pvKw * c.PEAK_SUN_HOURS * c.SYSTEM_EFFICIENCY;
-    if (dailyGenKwh < usableBatteryKwh) {
+    // 2. Recharge
+    if (batteryOnly) {
+        const chargerKw = Math.max(0.1, Math.min(inverterKw, batteryKwh * c.GRID_CHARGER_C_RATE));
+        const rechargeH = (backupKwh / c.GRID_CHARGE_EFFICIENCY) / chargerKw;
         warnings.push({
-            type: 'warning',
-            message: `Solar Array (${pvKw} kW) may struggle to fully recharge the battery in one day after a full drain.`
+            type: rechargeH > 8 ? 'warning' : 'success',
+            message: `Recharges from the grid in about ${rechargeH.toFixed(1)} hours after a full outage${rechargeH > 8 ? '. Back-to-back outages may leave it partly charged.' : '.'}`
         });
     } else {
-        warnings.push({
-            type: 'success',
-            message: `Solar Array is sized to recharge the battery within a day.`
-        });
-    }
-
-    // 3. Inverter headroom
-    if (peakLoadKw > 0) {
-        const headroom = (inverterKw - peakLoadKw) / peakLoadKw;
-        if (headroom < 0.2) {
-            warnings.push({
-                type: 'warning',
-                message: `Inverter (${inverterKw} kW) is running close to capacity. Avoid adding more heavy appliances.`
-            });
+        const worstDayKwh = pvKw * site.worstPsh * pvEff;
+        const dailyLoadKwh = systemSize.totalDailyEnergyWh / 1000;
+        if (worstDayKwh < usableNowKwh) {
+            warnings.push({ type: 'warning', message: `In the cloudiest month the ${pvKw} kWp array (about ${worstDayKwh.toFixed(1)} kWh/day) may not fully recharge the battery in one day.` });
+        } else {
+            warnings.push({ type: 'success', message: `Solar recharges the battery within a day, even in the cloudiest month.` });
+        }
+        if (worstDayKwh < dailyLoadKwh) {
+            warnings.push({ type: 'info', message: `In the cloudiest month solar covers about ${Math.round((worstDayKwh / dailyLoadKwh) * 100)}% of daily use; the grid covers the rest.` });
         }
     }
 
-    // 4. Grid dependency
-    if (dailyGenKwh > (systemSize.totalDailyEnergyWh / 1000) * 1.5) {
-        warnings.push({
-            type: 'info',
-            message: `System generates significantly more energy than daily use. You will reduce your grid bill to near zero.`
-        });
+    // 3. Inverter headroom and motor start
+    if (peakLoadKw > 0 && (inverterKw - peakLoadKw) / peakLoadKw < 0.2) {
+        warnings.push({ type: 'warning', message: `Inverter (${inverterKw} kW) is running close to capacity. Avoid adding more heavy appliances.` });
     }
-
+    if (systemSize.surgePowerW > peakPowerSafe(systemSize)) {
+        warnings.push({ type: 'info', message: `Largest motor start needs about ${(systemSize.surgePowerW / 1000).toFixed(1)} kW for a few seconds; the ${inverterKw} kW inverter is sized for it.` });
+    }
     return warnings;
+}
+
+function peakPowerSafe(systemSize) {
+    return (systemSize.peakPowerW || 0) * 1.5;
 }
