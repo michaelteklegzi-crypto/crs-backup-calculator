@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, Info, Database, Settings, ChevronDown, ChevronRight, User, Phone, MapPin, Calendar, DollarSign, FileText, RefreshCw, Save, Truck, Activity } from 'lucide-react';
 import { supabase } from '../utils/supabaseClient';
-import { runCostEngine } from '../utils/costEngine';
+import { runCostEngine, fetchExchangeRate } from '../utils/costEngine';
 import { calculateSystemSize, calculateFinancials, calculateHourlyEnergy } from '../utils/logic';
 import PremiumResults from './PremiumResults';
 import PDFReportTemplate from './PDFReportTemplate';
@@ -70,6 +70,20 @@ const AdminPanel = ({ constants, onUpdate, isOpen, onClose, applianceCatalog, fe
     // Cost Module State
     const [costSettings, setCostSettings] = useState([]);
     const [exchangeRate, setExchangeRate] = useState(null);
+    const [isFetchingRate, setIsFetchingRate] = useState(false);
+
+    const handleFetchRate = async () => {
+        setIsFetchingRate(true);
+        try {
+            const info = await fetchExchangeRate();
+            setExchangeRate({ rate_sell: info.rate, rate_buy: info.rateBuy, source: info.source, source_url: info.sourceUrl, rate_date: info.rateDate, fetched_at: info.fetchedAt, live: info.live });
+            if (!info.live) alert('The bank website could not be reached. Showing the last saved rate.\n\n' + (info.error || ''));
+        } catch (err) {
+            alert(err.message);
+        } finally {
+            setIsFetchingRate(false);
+        }
+    };
     const [calculating, setCalculating] = useState(false);
 
     // Bank Form State
@@ -376,14 +390,15 @@ https://crs-worldwide.com
             await onUpdate(newConstants);
 
             // 5. Refresh UI
-            setExchangeRate({ rate_sell: result.exchangeRate, fetched_at: new Date().toISOString() });
+            const info = result.rateInfo || {};
+            setExchangeRate({ rate_sell: result.exchangeRate, rate_buy: info.rateBuy, source: info.source, source_url: info.sourceUrl, rate_date: info.rateDate, fetched_at: info.fetchedAt || new Date().toISOString(), live: info.live });
 
             // Format nice message
             const details = Object.entries(result.costs)
                 .map(([k, v]) => `${k.replace('COST_UNIT_', '')}: ${new Intl.NumberFormat('en-ET', { style: 'currency', currency: 'ETB' }).format(v)}`)
                 .join('\n');
 
-            alert(`Costs recalculated successfully!\n\nBase Rate: ${result.exchangeRate.toFixed(2)} ETB/USD\nHedge Buffer: ${hedge}%\nEffective Rate: ${(result.effectiveRate || result.exchangeRate).toFixed(2)} ETB/USD\n\nNew Unit Costs:\n${details}`);
+            alert(`Costs recalculated successfully!\n\nBase Rate: ${result.exchangeRate.toFixed(2)} ETB/USD (${result.rateInfo?.source || 'bank'})\nHedge Buffer: ${hedge}%\nEffective Rate: ${(result.effectiveRate || result.exchangeRate).toFixed(2)} ETB/USD\n\nNew Unit Costs:\n${details}`);
 
         } catch (err) {
             console.error("Cost Calculation Logic Failed:", err);
@@ -907,25 +922,38 @@ https://crs-worldwide.com
                                 {/* Status Card */}
                                 <div className="card" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.1) 0%, rgba(15, 23, 42, 0.4) 100%)', border: '1px solid rgba(16, 185, 129, 0.2)' }}>
                                     <h3 style={{ fontSize: '1.25rem', color: 'white', marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                                        <Activity size={20} color="var(--color-accent-emerald)" /> Live Exchange Rate
+                                        <Activity size={20} color="var(--color-accent-emerald)" /> Bank Exchange Rate
                                     </h3>
+                                    <div style={{ fontSize: '0.8rem', color: '#94a3b8', marginTop: '-0.5rem', marginBottom: '1rem' }}>
+                                        USD selling rate from the Commercial Bank of Ethiopia website
+                                    </div>
                                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: '0.5rem' }}>
                                         <div>
                                             <div style={{ fontSize: '0.85rem', color: '#cbd5e1' }}>Market Rate (USD/ETB)</div>
                                             <div style={{ fontSize: '1.75rem', fontWeight: 700, color: 'white' }}>
-                                                {exchangeRate ? exchangeRate.rate_sell.toFixed(2) : '---'}
+                                                {exchangeRate ? Number(exchangeRate.rate_sell).toFixed(2) : '---'}
                                             </div>
                                         </div>
                                         <div style={{ textAlign: 'right' }}>
                                             <div style={{ fontSize: '0.85rem', color: '#cbd5e1' }}>Effective Rate (Hedged)</div>
                                             <div style={{ fontSize: '1.75rem', fontWeight: 700, color: 'var(--color-accent-emerald)' }}>
-                                                {exchangeRate ? (exchangeRate.rate_sell * (1 + (localConstants.EXCHANGE_RATE_HEDGE_PERCENT / 100))).toFixed(2) : '---'}
+                                                {exchangeRate ? (Number(exchangeRate.rate_sell) * (1 + (localConstants.EXCHANGE_RATE_HEDGE_PERCENT / 100))).toFixed(2) : '---'}
                                             </div>
                                         </div>
                                     </div>
-                                    <div style={{ fontSize: '0.75rem', color: '#64748b', marginTop: 'auto' }}>
-                                        Last Updated: {exchangeRate ? new Date(exchangeRate.fetched_at).toLocaleTimeString() : 'Never'}
+                                    <div style={{ fontSize: '0.75rem', color: '#94a3b8', marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                                        <span>
+                                            Source: {exchangeRate?.source_url
+                                                ? <a href={exchangeRate.source_url} target="_blank" rel="noreferrer" style={{ color: 'var(--color-accent-emerald)' }}>{exchangeRate.source}</a>
+                                                : (exchangeRate?.source || '—')}
+                                            {exchangeRate?.live === false && <span style={{ color: '#eab308' }}> · not live</span>}
+                                        </span>
+                                        {exchangeRate?.rate_date && <span>Bank rate date: {new Date(exchangeRate.rate_date).toLocaleDateString()}</span>}
+                                        <span>Fetched: {exchangeRate ? new Date(exchangeRate.fetched_at).toLocaleString() : 'Never'}</span>
                                     </div>
+                                    <button onClick={handleFetchRate} disabled={isFetchingRate} className="btn-secondary" style={{ marginTop: '1rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem' }}>
+                                        <RefreshCw size={16} /> {isFetchingRate ? 'Fetching from bank…' : 'Fetch latest rate from bank'}
+                                    </button>
                                 </div>
 
                                 {/* Risk Settings Card */}
