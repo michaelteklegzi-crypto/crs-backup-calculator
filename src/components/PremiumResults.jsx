@@ -8,9 +8,9 @@ import {
     TrendingUp, AlertTriangle, ShieldCheck, Activity,
     ChevronDown, ChevronUp, FileText, ArrowRight, CheckCircle, Check, Info
 } from 'lucide-react';
-import { calculateSystemSize, calculateFinancials, DEFAULT_CONSTANTS } from '../utils/logic'; // Import logic functions
+import { calculateSystemSize, calculateFinancials, DEFAULT_CONSTANTS, formatMoney } from '../utils/logic';
 
-const PremiumResults = ({ systemSize, financials, comparisonData, hourlyData, hourlyNote, hourlySummary, quote, outageDaysPerWeek = 7, onSelectPackage, onGetProposal, onFinance, onOpenAdvisory, userType, outageHours, constants = DEFAULT_CONSTANTS, reportId = 'premium-results-report' }) => {
+const PremiumResults = ({ systemSize, financials, comparisonData, hourlyData, hourlyNote, hourlySummary, quote, outageDaysPerWeek = 7, onSelectPackage, currency = 'ETB', onGetProposal, onFinance, onOpenAdvisory, userType, outageHours, constants = DEFAULT_CONSTANTS, reportId = 'premium-results-report' }) => {
     const [activeSection, setActiveSection] = useState('overview'); // 'overview' | 'financial' | 'reliability'
     const [showBreakdown, setShowBreakdown] = useState(false);
     const [technicalView, setTechnicalView] = useState(false);
@@ -67,9 +67,7 @@ const PremiumResults = ({ systemSize, financials, comparisonData, hourlyData, ho
     })();
     const { capexSolar, capexDiesel, analysis } = financials;
 
-    const formatCurrency = (val) => new Intl.NumberFormat('en-ET', {
-        style: 'currency', currency: 'ETB', maximumFractionDigits: 0
-    }).format(val);
+    const formatCurrency = (val) => formatMoney(val, currency);
 
     const formatNumber = (val) => new Intl.NumberFormat('en-US').format(Number(val));
 

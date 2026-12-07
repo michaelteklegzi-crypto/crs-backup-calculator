@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { DollarSign, Calendar, Percent, CheckCircle, AlertCircle, Building2 } from 'lucide-react';
 import { supabase } from '../utils/supabaseClient';
 
-const LoanCalculator = ({ totalCapex, monthlySavings = 0, onClose, currentLead, banks, onLeadCreated, userType }) => {
+const LoanCalculator = ({ totalCapex, monthlySavings = 0, onClose, currentLead, banks, onLeadCreated, userType, currency = 'ETB' }) => {
     const [downPaymentPercent, setDownPaymentPercent] = useState(20);
     const [loanTermYears, setLoanTermYears] = useState(3);
     const [interestRate, setInterestRate] = useState(16.5); // Default fall back
@@ -64,7 +64,7 @@ const LoanCalculator = ({ totalCapex, monthlySavings = 0, onClose, currentLead, 
 
     const formatCurrency = (val) => {
         if (!val && val !== 0) return '-';
-        return new Intl.NumberFormat('en-ET', { style: 'currency', currency: 'ETB', maximumFractionDigits: 0 }).format(val);
+        return new Intl.NumberFormat(currency === 'USD' ? 'en-US' : 'en-ET', { style: 'currency', currency, maximumFractionDigits: 0 }).format(val);
     };
 
     const handleApply = async (e) => {
@@ -242,7 +242,7 @@ const LoanCalculator = ({ totalCapex, monthlySavings = 0, onClose, currentLead, 
                         {/* Interest Rate Reference */}
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.75rem', background: 'rgba(234, 179, 8, 0.1)', borderRadius: '0.5rem', border: '1px solid rgba(234, 179, 8, 0.2)' }}>
                             <Percent size={16} color="#eab308" />
-                            <span style={{ fontSize: '0.85rem', color: '#eab308' }}>Effective Annual Interest Rate: <strong>{interestRate}%</strong></span>
+                            <span style={{ fontSize: '0.85rem', color: '#eab308' }}>Effective Annual Interest Rate: <strong>{interestRate}%</strong>{currency === 'USD' ? ' · CRS partner banks are in Ethiopia; a local lender may offer a different rate.' : ''}</span>
                         </div>
                     </div>
                 </div>

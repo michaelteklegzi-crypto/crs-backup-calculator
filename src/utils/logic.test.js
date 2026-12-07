@@ -348,3 +348,34 @@ describe('outage window, outage frequency, self-consumption, IRR', () => {
         expect(measured.recommended.inverterKw).toBeGreaterThan(est.recommended.inverterKw);
     });
 });
+
+describe('currency', () => {
+    it('Ethiopia (or no site) is ETB, elsewhere USD', async () => {
+        const { currencyForSite } = await import('./logic');
+        expect(currencyForSite(null)).toBe('ETB');
+        expect(currencyForSite({ name: 'Bahir Dar, Amhara, Ethiopia', countryCode: 'et' })).toBe('ETB');
+        expect(currencyForSite({ name: 'Nairobi, Kenya', countryCode: 'ke' })).toBe('USD');
+        expect(currencyForSite({ name: 'Adama, Oromia, Ethiopia' })).toBe('ETB'); // older saved site without code
+    });
+
+    it('converts equipment at the hedged rate and uses local USD running costs', async () => {
+        const { localizeConstants } = await import('./logic');
+        const usd = localizeConstants(C, { currency: 'USD', etbPerUsd: 160, fuelPriceUsd: 1.5, gridPriceUsd: 0.2 });
+        const rate = 160 * 1.15;
+        expect(usd.COST_UNIT_BATTERY).toBeCloseTo(C.COST_UNIT_BATTERY / rate, 6);
+        expect(usd.GEN_CAPEX).toBeCloseTo(650000 / rate, 6);
+        expect(usd.FUEL_PRICE_PER_LITER).toBe(1.5);
+        expect(usd.GRID_PRICE_PER_KWH).toBe(0.2);
+        expect(usd.INFLATION_RATE).toBe(C.INTL_FUEL_INFLATION_RATE);
+        expect(localizeConstants(C, { currency: 'ETB' }).COST_UNIT_BATTERY).toBe(C.COST_UNIT_BATTERY);
+    });
+
+    it('a USD quote is the ETB quote divided by the rate, for equipment', async () => {
+        const { localizeConstants } = await import('./logic');
+        const s = calculateSystemSize(VILLA, 4, '1-phase', C);
+        const etb = calculateFinancials(s, { outageHoursPerDay: 4 }, C);
+        const usd = calculateFinancials(s, { outageHoursPerDay: 4 }, localizeConstants(C, { currency: 'USD', etbPerUsd: 160 }));
+        expect(usd.capexSolar).toBeCloseTo(etb.capexSolar / (160 * 1.15), 6);
+        expect(usd.capexDiesel).toBeCloseTo(etb.capexDiesel / (160 * 1.15), 1); // rounded to the cent
+    });
+});

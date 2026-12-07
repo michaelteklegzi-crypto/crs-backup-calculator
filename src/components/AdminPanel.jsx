@@ -72,6 +72,12 @@ const DESCRIPTIONS = {
     MAINTENANCE_ANNUAL_BATTERY_ONLY: "Annual maintenance for battery-only systems (ETB).",
     GEN_BASE_KVA: "Size of the base comparison generator (kVA); its cost and fuel are the minimum.",
     ANALYSIS_YEARS: "Years in the lifetime cost comparison (e.g. 15).",
+    ETB_PER_USD: "Fallback ETB per USD when the live CBE rate can't be fetched (USD quotes outside Ethiopia).",
+    INTL_FUEL_PRICE_USD_PER_LITER: "Outside Ethiopia: typical diesel price (USD/L) pre-filled for the customer.",
+    INTL_GRID_PRICE_USD_PER_KWH: "Outside Ethiopia: typical electricity tariff (USD/kWh) pre-filled for the customer.",
+    INTL_GRID_INFLATION_RATE: "Outside Ethiopia: yearly electricity price increase (decimal).",
+    INTL_FUEL_INFLATION_RATE: "Outside Ethiopia: yearly diesel price increase (decimal).",
+    QUOTE_VALID_DAYS: "Days a quote stays valid (prices follow the exchange rate).",
     SPEC_INVERTER_KW_3PH: "Capacity of a single 3-Phase Inverter Unit (kW)."
 };
 
@@ -536,9 +542,9 @@ https://crs-worldwide.com
         return key.replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, l => l.toUpperCase());
     };
 
-    const formatCurrency = (val) => {
+    const formatCurrency = (val, currency = 'ETB') => {
         if (!val && val !== 0) return 'ETB 0';
-        return new Intl.NumberFormat('en-ET', { style: 'currency', currency: 'ETB', maximumFractionDigits: 0 }).format(val);
+        return new Intl.NumberFormat(currency === 'USD' ? 'en-US' : 'en-ET', { style: 'currency', currency, maximumFractionDigits: 0 }).format(val);
     };
 
     const formatDate = (dateString) => {
@@ -799,8 +805,8 @@ https://crs-worldwide.com
                                                             {lead.loan_applications?.length > 0 ? (
                                                                 lead.loan_applications.map(loan => (
                                                                     <div key={loan.id} style={{ marginBottom: '0.5rem', fontSize: '0.9rem', color: '#94a3b8', borderBottom: '1px solid rgba(255,255,255,0.05)', paddingBottom: '0.5rem' }}>
-                                                                        <div>{formatCurrency(loan.loan_amount)} • <span style={{ color: '#facc15' }}>{loan.status}</span></div>
-                                                                        <div style={{ fontSize: '0.8rem' }}>{loan.term_years} Yrs • Down: {formatCurrency(loan.down_payment)}</div>
+                                                                        <div>{formatCurrency(loan.loan_amount, lead.proposals?.[0]?.analysis_json?.currency)} • <span style={{ color: '#facc15' }}>{loan.status}</span></div>
+                                                                        <div style={{ fontSize: '0.8rem' }}>{loan.term_years} Yrs • Down: {formatCurrency(loan.down_payment, lead.proposals?.[0]?.analysis_json?.currency)}</div>
                                                                     </div>
                                                                 ))
                                                             ) : <div style={{ fontSize: '0.9rem', color: '#64748b' }}>None</div>}
@@ -853,7 +859,7 @@ https://crs-worldwide.com
                                                                 </div>
                                                                 <div>
                                                                     <div style={{ fontSize: '0.75rem', color: '#64748b' }}>CAPEX</div>
-                                                                    <div style={{ fontSize: '1.1rem', fontWeight: 600, color: 'white' }}>{formatCurrency(lead.proposals[0].total_capex)}</div>
+                                                                    <div style={{ fontSize: '1.1rem', fontWeight: 600, color: 'white' }}>{formatCurrency(lead.proposals[0].total_capex, lead.proposals[0].analysis_json?.currency)}</div>
                                                                 </div>
                                                             </div>
 
@@ -1379,6 +1385,7 @@ https://crs-worldwide.com
                         userType={renderingReportForLead.source}
                         outageHours={renderingReportForLead.proposals[0].analysis_json.config?.outageHours || 4}
                         quote={renderingReportForLead.proposals[0].analysis_json.quote}
+                        currency={renderingReportForLead.proposals[0].analysis_json.currency}
                         config={renderingReportForLead.proposals[0].analysis_json.config}
                     />
                 </div>

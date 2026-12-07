@@ -25,8 +25,7 @@ and HOMER's generator fuel curve. Every number below is an Admin setting; defaul
 | System type | **Solar + Battery** (panels, battery, inverter) or **Battery only** (battery + inverter charged from the grid, used when the grid fails) |
 | Site | Any place in the world, chosen by search or "use my location". Monthly sun hours and daytime high temperature come from NASA POWER long-term averages (`/api/solar-resource`). No site → Ethiopian average 5.5 sun h/day and 23 °C |
 | Outage duration | Hours per outage the backup must cover. Sizes the battery |
-| Outage days per week | How often outages happen (1–7). Scales fuel, maintenance and grid-charging costs; not the battery |
-| Outage start hour | Where the outage sits on the 24-hour check (default 18:00) |
+| Outage pattern (optional) | Only if outages follow a pattern: days per week (scales fuel, maintenance and grid-charging costs) and usual start time (shown on the 24-hour check). Without a pattern, savings assume one outage of the chosen length every day and the chart shows no outage window |
 | Measured peak | From a field audit: overrides the estimated peak when higher |
 | Phase | Single (5 kW inverter units) or three phase (10 kW units) |
 
@@ -105,6 +104,17 @@ A warm-up day runs first so the battery's state of charge is realistic. The grid
 Outside outages the battery only cycles down to a backup reserve (what the outage needs), and is topped up from the grid
 if solar falls short, as hybrid inverters do. Battery-only systems refill fully from the grid. The battery never goes below
 the depth-of-discharge floor.
+
+## 8. Currency
+
+Sites in Ethiopia (or no site chosen) are quoted in **ETB**. Everywhere else is quoted in **USD**:
+
+- Equipment, installation, maintenance and the comparison generator are converted from the ETB price list at the
+  live Commercial Bank of Ethiopia selling rate plus the exchange-rate hedge (the same rate the ETB prices were built with).
+  If the live rate is unavailable, `ETB_PER_USD` is used.
+- Diesel price and electricity tariff are the customer's local prices in USD, pre-filled with
+  `INTL_FUEL_PRICE_USD_PER_LITER` (1.20) and `INTL_GRID_PRICE_USD_PER_KWH` (0.15); international price inflation is 5%/yr.
+- The quote records the currency and conversion rate used.
 
 ## Data sources
 

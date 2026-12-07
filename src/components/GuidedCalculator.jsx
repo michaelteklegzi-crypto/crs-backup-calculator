@@ -92,7 +92,7 @@ const STEPS = [
     { id: 3, label: 'Review' }
 ];
 
-const GuidedCalculator = ({ userType, appliances, setAppliances, outageHours, setOutageHours, phase, setPhase, systemType = 'solar', setSystemType, site, setSite, defaultPsh, outageDaysPerWeek = 7, setOutageDaysPerWeek, outageStartHour = 18, setOutageStartHour, applianceCatalog, isLoadingCatalog, onCalculate, onBack }) => {
+const GuidedCalculator = ({ userType, appliances, setAppliances, outageHours, setOutageHours, phase, setPhase, systemType = 'solar', setSystemType, site, setSite, defaultPsh, outageDaysPerWeek = 7, setOutageDaysPerWeek, outageStartHour = 18, setOutageStartHour, outagePatternKnown = false, setOutagePatternKnown, currency = 'ETB', localPrices = {}, setLocalPrices, intlDefaults = {}, applianceCatalog, isLoadingCatalog, onCalculate, onBack }) => {
     const [currentStep, setCurrentStep] = useState(1);
     const [activeCategory, setActiveCategory] = useState(null);
 
@@ -343,7 +343,17 @@ const GuidedCalculator = ({ userType, appliances, setAppliances, outageHours, se
                                 </div>
                             </div>
 
-                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginTop: '1.5rem' }}>
+                            <label style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginTop: '1.5rem', color: 'white', cursor: 'pointer' }}>
+                                <input type="checkbox" checked={outagePatternKnown} onChange={(e) => setOutagePatternKnown && setOutagePatternKnown(e.target.checked)} />
+                                Outages follow a regular pattern <span style={{ color: 'var(--color-text-muted)', fontSize: '0.85rem' }}>(optional)</span>
+                            </label>
+                            {!outagePatternKnown && (
+                                <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)', marginTop: '0.4rem' }}>
+                                    No pattern: savings assume one outage of this length every day, and the battery is sized for it.
+                                </div>
+                            )}
+                            {outagePatternKnown && (
+                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginTop: '0.75rem' }}>
                                 <div style={{ padding: '1.25rem', background: 'rgba(255,255,255,0.03)', borderRadius: '1rem' }}>
                                     <label className="label" htmlFor="outage-days" style={{ display: 'block' }}>Outage days per week</label>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
@@ -364,6 +374,7 @@ const GuidedCalculator = ({ userType, appliances, setAppliances, outageHours, se
                                     <div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)', marginTop: '0.5rem' }}>Shown on the 24-hour chart to check the battery holds through it.</div>
                                 </div>
                             </div>
+                            )}
                         </div>
                     )}
 
@@ -401,11 +412,27 @@ const GuidedCalculator = ({ userType, appliances, setAppliances, outageHours, se
                                 </div>
                             </div>
 
-                            {systemType === 'solar' && (
-                                <div style={{ marginBottom: '2rem' }}>
-                                    <SiteLocationPicker value={site} onChange={setSite} defaultPsh={defaultPsh} />
-                                </div>
-                            )}
+                            <div style={{ marginBottom: '2rem' }}>
+                                <SiteLocationPicker value={site} onChange={setSite} defaultPsh={defaultPsh} showSun={systemType === 'solar'} />
+                                {currency === 'USD' && (
+                                    <div style={{ marginTop: '1rem', padding: '1rem', borderRadius: '1rem', border: '1px solid var(--color-border-glass)', background: 'rgba(255,255,255,0.02)' }}>
+                                        <div style={{ color: 'white', fontWeight: 600, marginBottom: '0.25rem' }}>Quoted in USD · local running costs</div>
+                                        <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)', marginBottom: '0.75rem' }}>This site is outside Ethiopia. Enter local prices for the savings comparison, or keep the typical values.</div>
+                                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+                                            <label style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
+                                                Diesel price (USD per litre)
+                                                <input type="number" min="0" step="0.05" className="input-field" placeholder={String(intlDefaults.fuel)}
+                                                    value={localPrices.fuelUsd ?? ''} onChange={e => setLocalPrices && setLocalPrices({ ...localPrices, fuelUsd: e.target.value })} />
+                                            </label>
+                                            <label style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
+                                                Electricity tariff (USD per kWh)
+                                                <input type="number" min="0" step="0.01" className="input-field" placeholder={String(intlDefaults.grid)}
+                                                    value={localPrices.gridUsd ?? ''} onChange={e => setLocalPrices && setLocalPrices({ ...localPrices, gridUsd: e.target.value })} />
+                                            </label>
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
 
                             {/* Phase Selection */}
                             <div style={{ marginBottom: '2rem' }}>

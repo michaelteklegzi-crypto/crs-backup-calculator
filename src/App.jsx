@@ -12,7 +12,7 @@ import SiteVisitForm from './components/SiteVisitForm';
 import EnergyFlow from './components/EnergyFlow';
 import LoanCalculator from './components/LoanCalculator';
 import LanguageSwitcher from './components/LanguageSwitcher';
-import { calculateSystemSize, calculateFinancials, calculateHourlyEnergy, checkOptimality, DEFAULT_CONSTANTS, migrateSettings } from './utils/logic';
+import { calculateSystemSize, calculateFinancials, calculateHourlyEnergy, checkOptimality, DEFAULT_CONSTANTS, migrateSettings, currencyForSite, localizeConstants } from './utils/logic';
 import { supabase } from './utils/supabaseClient';
 
 // Simple Error Boundary Component
@@ -112,7 +112,20 @@ function App() {
     const [outageDaysPerWeek, setOutageDaysPerWeek] = useState(savedDesign?.outageDaysPerWeek ?? 7);
     const [outageStartHour, setOutageStartHour] = useState(savedDesign?.outageStartHour ?? 18);
     const [measuredPeakW, setMeasuredPeakW] = useState(null); // from a field audit
+    // Outage days/start time are optional: many places have no regular pattern
+    const [outagePatternKnown, setOutagePatternKnown] = useState(!!savedDesign?.outagePatternKnown);
+    // Outside Ethiopia: local running costs in USD (blank = typical values from settings)
+    const [localPrices, setLocalPrices] = useState(savedDesign?.localPrices || { fuelUsd: '', gridUsd: '' });
+    const [etbPerUsd, setEtbPerUsd] = useState(null); // live CBE selling rate
+
+    useEffect(() => {
+        // Live Commercial Bank of Ethiopia rate for USD quotes; settings value is the fallback
+        fetch('/api/exchange-rate').then(r => (r.ok ? r.json() : null)).then(d => {
+            if (d && Number(d.rate_sell) > 0) setEtbPerUsd(Number(d.rate_sell));
+        }).catch(() => { /* fallback to ETB_PER_USD */ });
+    }, []);
     const [site, setSite] = useState(savedDesign?.site || null); // chosen installation site with its sun data
+    const currency = currencyForSite(site); // ETB in Ethiopia (or no site), USD elsewhere
     const [results, setResults] = useState(null);
     const [warnings, setWarnings] = useState([]);
 
@@ -155,9 +168,9 @@ function App() {
     // Remember the design in this browser
     useEffect(() => {
         try {
-            localStorage.setItem(DESIGN_KEY, JSON.stringify({ userType, appliances, outageHours, outageDaysPerWeek, outageStartHour, phase, systemType, site, savedAt: new Date().toISOString() }));
+            localStorage.setItem(DESIGN_KEY, JSON.stringify({ userType, appliances, outageHours, outageDaysPerWeek, outageStartHour, outagePatternKnown, localPrices, phase, systemType, site, savedAt: new Date().toISOString() }));
         } catch (e) { /* storage full or blocked: not critical */ }
-    }, [userType, appliances, outageHours, outageDaysPerWeek, outageStartHour, phase, systemType, site]);
+    }, [userType, appliances, outageHours, outageDaysPerWeek, outageStartHour, outagePatternKnown, localPrices, phase, systemType, site]);
 
     // Steps are mirrored in the address (#/design, #/results) so the browser Back button works
     const setStep = React.useCallback((next) => {
@@ -201,11 +214,18 @@ function App() {
     const handleCalculate = (override = {}) => {
         try {
             const hours = override.outageHours ?? outageHours;
+            // Prices in the quote currency (ETB in Ethiopia, USD elsewhere)
+            const priced = localizeConstants(constants, {
+                currency, etbPerUsd: etbPerUsd || constants.ETB_PER_USD,
+                fuelPriceUsd: Number(localPrices.fuelUsd) || null, gridPriceUsd: Number(localPrices.gridUsd) || null
+            });
+            const days = outagePatternKnown ? outageDaysPerWeek : 7;
             const options = { systemType, site: systemType === 'solar' ? site : null, measuredPeakW };
-            const size = calculateSystemSize(appliances, hours, phase, constants, options);
-            const money = calculateFinancials(size, { outageHoursPerDay: hours, outageDaysPerWeek, userType }, constants);
-            const hourlyResult = calculateHourlyEnergy(size, size.totalDailyEnergyWh, userType, appliances, constants, { outageStartHour, outageHours: hours });
-            const optim = checkOptimality(size, hours, constants);
+            const size = calculateSystemSize(appliances, hours, phase, priced, options);
+            const money = calculateFinancials(size, { outageHoursPerDay: hours, outageDaysPerWeek: days, userType }, priced);
+            const hourlyResult = calculateHourlyEnergy(size, size.totalDailyEnergyWh, userType, appliances, priced,
+                outagePatternKnown ? { outageStartHour, outageHours: hours } : {});
+            const optim = checkOptimality(size, hours, priced);
             if (hourlyResult.summary?.unservedWh > 0) {
                 optim.unshift({ type: 'warning', message: `In the 24-hour check, about ${(hourlyResult.summary.unservedWh / 1000).toFixed(1)} kWh of load is not covered during the outage. Add a battery module or reduce outage loads.` });
             }
@@ -220,15 +240,19 @@ function App() {
                 hourlyData: hourlyResult.data,
                 hourlyNote: hourlyResult.note,
                 hourlySummary: hourlyResult.summary,
+                currency,
+                pricedConstants: priced,
                 config: {
                     appliances: appliances.map(a => ({ name: a.name, watts: a.watts, hours: a.hours, quantity: a.quantity, dutyCycle: a.dutyCycle ?? 1, surgeFactor: a.surgeFactor, backup: a.backup })),
                     outageHours: hours,
-                    outageDaysPerWeek,
-                    outageStartHour,
+                    outageDaysPerWeek: days,
+                    outageStartHour: outagePatternKnown ? outageStartHour : null,
+                    outagePatternKnown,
+                    localPrices: currency === 'USD' ? localPrices : null,
                     phase,
                     userType,
                     systemType,
-                    site: systemType === 'solar' ? site : null,
+                    site,
                     measuredPeakW
                 },
                 // Everything needed to reproduce this quote later, even if prices change
@@ -236,7 +260,9 @@ function App() {
                     number: `CRS-${issuedAt.toISOString().slice(2, 10).replace(/-/g, '')}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
                     issuedAt: issuedAt.toISOString(),
                     validUntil: validUntil.toISOString(),
-                    settings: constants
+                    currency,
+                    etbPerUsd: priced.CONVERSION_RATE_ETB_PER_USD || null,
+                    settings: priced
                 }
             });
             setWarnings(optim);
@@ -646,6 +672,12 @@ function App() {
                                 setOutageDaysPerWeek={setOutageDaysPerWeek}
                                 outageStartHour={outageStartHour}
                                 setOutageStartHour={setOutageStartHour}
+                                outagePatternKnown={outagePatternKnown}
+                                setOutagePatternKnown={setOutagePatternKnown}
+                                currency={currency}
+                                localPrices={localPrices}
+                                setLocalPrices={setLocalPrices}
+                                intlDefaults={{ fuel: constants.INTL_FUEL_PRICE_USD_PER_LITER, grid: constants.INTL_GRID_PRICE_USD_PER_KWH }}
                                 site={site}
                                 setSite={setSite}
                                 defaultPsh={constants.PEAK_SUN_HOURS}
@@ -678,13 +710,14 @@ function App() {
                                     hourlyNote={results.hourlyNote}
                                     hourlySummary={results.hourlySummary}
                                     quote={results.quote}
-                                    outageDaysPerWeek={outageDaysPerWeek}
+                                    outageDaysPerWeek={results.config.outageDaysPerWeek}
+                                    currency={results.currency}
                                     onSelectPackage={(hours) => handleCalculate({ outageHours: hours })}
                                     onOpenAdvisory={handleOpenAdvisory}
                                     onFinance={() => setShowLoanCalculator(true)}
                                     userType={userType}
                                     outageHours={outageHours}
-                                    constants={constants}
+                                    constants={results.pricedConstants || constants}
                                 />
                             </div>
                         </div>
@@ -727,6 +760,7 @@ function App() {
                                 onClose={() => setShowLoanCalculator(false)}
                                 currentLead={currentLead}
                                 banks={banks}
+                                currency={results.currency}
                             />
                         </div>
                     )}
