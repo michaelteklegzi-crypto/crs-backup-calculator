@@ -31,14 +31,13 @@ const DESCRIPTIONS = {
     GRID_INFLATION_RATE: "Annual expected increase in grid electricity prices (decimal).",
 
     // Generator Constants
-    GEN_CAPEX: "Generator initial cost (ETB).",
-    GEN_FUEL_CONSUMPTION_LPH: "Liters of diesel consumed per hour.",
+    GEN_CAPEX: "Base generator cost (ETB). Minimum for every customer.",
+    GEN_FUEL_CONSUMPTION_LPH: "Base generator diesel use (L/hour). Minimum for every customer.",
     GEN_MAINTENANCE_COST_PER_HOUR: "Generator maintenance/hour (ETB).",
     FUEL_PRICE_PER_LITER: "Diesel fuel price (ETB).",
     INFLATION_RATE: "Fuel inflation rate (decimal).",
-    GEN_AUTO_SIZE: "1 = size the comparison generator to the customer's load; 0 = use the fixed generator cost and fuel use.",
-    GEN_CAPEX_PER_KVA: "Auto-size: installed generator cost per kVA (ETB).",
-    GEN_MIN_KVA: "Auto-size: smallest generator offered (kVA).",
+    GEN_AUTO_SIZE: "1 = scale the comparison generator up for larger loads; 0 = always use the base generator.",
+    GEN_BASE_KVA: "Size of the base generator (kVA). Its cost and fuel use are the minimum; larger generators scale up from it.",
     GEN_POWER_FACTOR: "Generator power factor (kW = kVA x PF).",
     GEN_MAX_LOADING: "Maximum planned generator loading (0.8 = 80%).",
     GEN_IDLE_LPH_PER_KVA: "Fuel burned per kVA per hour just to keep the generator running (L/h).",

@@ -42,11 +42,10 @@ export const DEFAULT_CONSTANTS = {
     EXCHANGE_RATE_HEDGE_PERCENT: 15, // Buffer for exchange rate volatility (%)
 
     // Diesel Generator Comparison
-    GEN_AUTO_SIZE: 1, // 1 = size the generator to the load, 0 = use the fixed GEN_CAPEX / GEN_FUEL_CONSUMPTION_LPH below
-    GEN_CAPEX: 650000, // Fixed-mode cost (quality 10kVA silent diesel)
-    GEN_FUEL_CONSUMPTION_LPH: 3.5, // Fixed-mode fuel use
-    GEN_CAPEX_PER_KVA: 65000, // Auto-size: installed cost per kVA (650k / 10 kVA)
-    GEN_MIN_KVA: 5, // Smallest generator considered
+    GEN_AUTO_SIZE: 1, // 1 = scale the generator UP for larger loads, 0 = always use the base generator below
+    GEN_CAPEX: 650000, // Base generator cost (quality 10kVA silent diesel) - also the MINIMUM
+    GEN_FUEL_CONSUMPTION_LPH: 3.5, // Base generator fuel use - also the MINIMUM
+    GEN_BASE_KVA: 10, // Size of the base generator; larger loads scale cost and fuel from it
     GEN_POWER_FACTOR: 0.8, // kW = kVA x power factor
     GEN_MAX_LOADING: 0.8, // Don't plan to run a generator above 80% of rating
     GEN_IDLE_LPH_PER_KVA: 0.08, // Fuel burned per kVA just to keep running (no load)
@@ -63,27 +62,31 @@ const STANDARD_GEN_KVA = [5, 7.5, 10, 12.5, 15, 20, 25, 30, 40, 50, 60, 80, 100,
 
 /**
  * Diesel generator that would be needed for the same backed-up load.
- * Auto-size: kVA = peak kW / (power factor x max loading), rounded up to a standard size;
- * fuel L/h = idle burn (per kVA) + fuel per kWh x average load during outages.
+ * The base generator (GEN_BASE_KVA, GEN_CAPEX, GEN_FUEL_CONSUMPTION_LPH) is the MINIMUM.
+ * Larger loads: kVA = peak kW / (power factor x max loading), rounded up to a standard size,
+ * cost and fuel scale up from the base in proportion to kVA
+ * (fuel also never below idle burn + fuel per kWh x average outage load).
  */
 export function sizeGenerator(systemSize, outageHoursPerDay, constants = DEFAULT_CONSTANTS) {
     const c = { ...DEFAULT_CONSTANTS, ...constants };
     if (!c.GEN_AUTO_SIZE) {
-        return { kva: null, capex: c.GEN_CAPEX, fuelLph: c.GEN_FUEL_CONSUMPTION_LPH, avgLoadKw: null, autoSized: false };
+        return { kva: c.GEN_BASE_KVA, capex: c.GEN_CAPEX, fuelLph: c.GEN_FUEL_CONSUMPTION_LPH, avgLoadKw: null, autoSized: false };
     }
     const peakKw = (systemSize.peakPowerW || 0) / 1000;
     const neededKva = peakKw / (c.GEN_POWER_FACTOR * c.GEN_MAX_LOADING);
-    const minKva = Math.max(c.GEN_MIN_KVA, neededKva);
+    const minKva = Math.max(c.GEN_BASE_KVA, neededKva);
     const kva = STANDARD_GEN_KVA.find(s => s >= minKva - 1e-9) ?? Math.ceil(minKva / 50) * 50;
+    const scale = kva / c.GEN_BASE_KVA; // 1 for the base generator, >1 for larger loads
 
     const hours = Math.max(0, Number(outageHoursPerDay) || 0);
     const backupWh = systemSize.backupEnergyWh ?? ((systemSize.totalDailyEnergyWh || 0) * hours / 24);
     const avgLoadKw = hours > 0 ? (backupWh / 1000) / hours : 0;
-    const fuelLph = c.GEN_IDLE_LPH_PER_KVA * kva + c.GEN_FUEL_L_PER_KWH * avgLoadKw;
+    const loadBasedLph = c.GEN_IDLE_LPH_PER_KVA * kva + c.GEN_FUEL_L_PER_KWH * avgLoadKw;
+    const fuelLph = Math.max(c.GEN_FUEL_CONSUMPTION_LPH * scale, loadBasedLph);
 
     return {
         kva,
-        capex: Math.round(kva * c.GEN_CAPEX_PER_KVA),
+        capex: Math.round(Math.max(c.GEN_CAPEX, c.GEN_CAPEX * scale)),
         fuelLph: Number(fuelLph.toFixed(2)),
         avgLoadKw: Number(avgLoadKw.toFixed(2)),
         autoSized: true
