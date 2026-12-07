@@ -15,6 +15,64 @@ const CBE_APIS = [
     'https://www.combanketh.et/cbeapi/daily-exchange-rates/?_limit=1&_sort=Date%3ADESC'
 ];
 const CBE_PAGE = 'https://combanketh.et/exchange-rates';
+
+import tls from 'node:tls';
+import https from 'node:https';
+import { X509Certificate } from 'node:crypto';
+
+// combanketh.et does not send its intermediate certificate, so Node can't verify it
+// ("unable to verify the first certificate"). Browsers fix this by downloading the
+// intermediate from the address written in the site's own certificate (AIA).
+// We do the same, then make a normal, fully verified HTTPS request.
+const intermediateCache = new Map();
+
+function peerCertificate(host) {
+    return new Promise((resolve, reject) => {
+        // Only used to READ the certificate; no data is sent or trusted over this socket.
+        const socket = tls.connect({ host, port: 443, servername: host, rejectUnauthorized: false }, () => {
+            const cert = socket.getPeerCertificate(false);
+            socket.end();
+            resolve(cert);
+        });
+        socket.setTimeout(TIMEOUT_MS, () => socket.destroy(new Error('timed out reading certificate')));
+        socket.on('error', reject);
+    });
+}
+
+async function intermediatePem(host) {
+    if (intermediateCache.has(host)) return intermediateCache.get(host);
+    const cert = await peerCertificate(host);
+    const issuerUrl = cert?.infoAccess?.['CA Issuers - URI']?.[0];
+    if (!issuerUrl) throw new Error('certificate has no issuer download address');
+    const r = await fetch(issuerUrl);
+    if (!r.ok) throw new Error(`HTTP ${r.status} downloading issuer certificate`);
+    const raw = Buffer.from(await r.arrayBuffer());
+    const pem = new X509Certificate(raw).toString(); // accepts DER or PEM
+    intermediateCache.set(host, pem);
+    return pem;
+}
+
+function httpsJson(url, ca, headers) {
+    return new Promise((resolve, reject) => {
+        const req = https.get(url, { ca, headers, timeout: TIMEOUT_MS }, (res) => {
+            let body = '';
+            res.setEncoding('utf8');
+            res.on('data', (c) => { body += c; });
+            res.on('end', () => {
+                if (res.statusCode < 200 || res.statusCode >= 300) return reject(new Error(`HTTP ${res.statusCode}`));
+                try { resolve(JSON.parse(body)); } catch (e) { reject(new Error('response was not JSON')); }
+            });
+        });
+        req.on('timeout', () => req.destroy(new Error('timed out')));
+        req.on('error', reject);
+    });
+}
+
+async function getJsonWithIntermediate(url, headers) {
+    const host = new URL(url).host;
+    const pem = await intermediatePem(host);
+    return httpsJson(url, [...tls.rootCertificates, pem], headers);
+}
 const TIMEOUT_MS = 9000;
 
 async function getJson(url, headers = {}) {
@@ -28,6 +86,13 @@ async function getJson(url, headers = {}) {
         if (!r.ok) throw new Error(`HTTP ${r.status} from ${new URL(url).host}`);
         return await r.json();
     } catch (e) {
+        if (e.cause?.code === 'UNABLE_TO_VERIFY_LEAF_SIGNATURE' || e.cause?.code === 'UNABLE_TO_GET_ISSUER_CERT_LOCALLY') {
+            try {
+                return await getJsonWithIntermediate(url, { 'Accept': 'application/json', 'User-Agent': 'CRS-Calculator/1.0', ...headers });
+            } catch (e2) {
+                throw new Error(`${new URL(url).host}: incomplete certificate chain, and fetching the missing certificate failed (${e2.message})`);
+            }
+        }
         // Node's "fetch failed" hides the real reason (DNS, TLS certificate, timeout...) in e.cause
         const cause = e.cause ? ` (${e.cause.code || ''} ${e.cause.message || ''})`.replace(/\s+\)/, ')') : '';
         const reason = e.name === 'AbortError' ? `timed out after ${TIMEOUT_MS / 1000}s` : `${e.message}${cause}`;
