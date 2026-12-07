@@ -210,47 +210,83 @@ function App() {
     };
 
     const [showAdminLogin, setShowAdminLogin] = useState(false);
-    const [loginRole, setLoginRole] = useState(''); // 'admin' or 'field'
-    const [adminPasswordInput, setAdminPasswordInput] = useState('');
-    const [fieldEngineerName, setFieldEngineerName] = useState('');
-    const [fieldEngineerContact, setFieldEngineerContact] = useState('');
-    
+    const [loginEmail, setLoginEmail] = useState('');
+    const [loginPassword, setLoginPassword] = useState('');
+    const [loginError, setLoginError] = useState('');
+    const [isLoggingIn, setIsLoggingIn] = useState(false);
+
     const [userRole, setUserRole] = useState(null); // 'admin' | 'field'
     const [currentUser, setCurrentUser] = useState(null);
 
+    // Staff access uses Supabase Auth. The role ('admin' | 'field') is set by an
+    // admin in each user's app_metadata (see supabase/migrations/20261207_secure_rls.sql),
+    // and the same role is enforced by the database's row-level security.
+    const applySession = (session) => {
+        const user = session?.user;
+        const role = user?.app_metadata?.role;
+        if (user && (role === 'admin' || role === 'field')) {
+            setUserRole(role);
+            setCurrentUser({
+                name: user.user_metadata?.full_name || user.email,
+                contact: user.email,
+                id: user.id
+            });
+            return role;
+        }
+        setUserRole(null);
+        setCurrentUser(null);
+        return null;
+    };
+
+    useEffect(() => {
+        supabase.auth.getSession().then(({ data }) => applySession(data?.session));
+        const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+            if (!applySession(session)) setIsAdminOpen(false);
+        });
+        return () => listener?.subscription?.unsubscribe();
+    }, []);
+
     const handleAdminClick = () => {
-        setLoginRole('');
+        if (userRole) {
+            setIsAdminOpen(true);
+            return;
+        }
+        setLoginError('');
         setShowAdminLogin(true);
     };
 
-    const handleAdminLoginSubmit = (e) => {
+    const handleAdminLoginSubmit = async (e) => {
         e.preventDefault();
-        if (loginRole === 'admin') {
-            if (adminPasswordInput === "admin123") {
-                setUserRole('admin');
-                setCurrentUser({ name: 'Admin', id: 'admin' });
-                setShowAdminLogin(false);
-                setIsAdminOpen(true);
-                setAdminPasswordInput('');
-            } else {
-                alert("Incorrect Password");
-            }
-        } else if (loginRole === 'field') {
-            if (!fieldEngineerName.trim()) {
-                alert("Please enter your name.");
+        setLoginError('');
+        setIsLoggingIn(true);
+        try {
+            const { data, error } = await supabase.auth.signInWithPassword({
+                email: loginEmail.trim(),
+                password: loginPassword
+            });
+            if (error) {
+                setLoginError('Incorrect email or password.');
                 return;
             }
-            setUserRole('field');
-            setCurrentUser({ 
-                name: fieldEngineerName, 
-                contact: fieldEngineerContact,
-                id: 'FE_' + Date.now() 
-            });
+            const role = applySession(data.session);
+            if (!role) {
+                await supabase.auth.signOut();
+                setLoginError('This account has not been given CRS staff access. Ask an admin to assign a role.');
+                return;
+            }
             setShowAdminLogin(false);
             setIsAdminOpen(true);
-            setFieldEngineerName('');
-            setFieldEngineerContact('');
+            setLoginPassword('');
+        } finally {
+            setIsLoggingIn(false);
         }
+    };
+
+    const handleSignOut = async () => {
+        await supabase.auth.signOut();
+        setIsAdminOpen(false);
+        setUserRole(null);
+        setCurrentUser(null);
     };
     
     const handlePushToCalculator = (data) => {
@@ -648,61 +684,45 @@ function App() {
                                 <button onClick={() => setShowAdminLogin(false)} className="btn-icon-only"><X size={20} color="#94a3b8" /></button>
                             </div>
                             
-                            {!loginRole ? (
-                                <div style={{ display: 'grid', gap: '1rem' }}>
-                                    <button onClick={() => setLoginRole('field')} className="btn-secondary" style={{ padding: '1rem', border: '1px solid var(--color-primary)', background: 'rgba(59, 130, 246, 0.1)', color: 'white' }}>
-                                        Field Engineer Login
-                                    </button>
-                                    <button onClick={() => setLoginRole('admin')} className="btn-secondary" style={{ padding: '1rem' }}>
-                                        Admin Engineer Login
+                            <form onSubmit={handleAdminLoginSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                                <div>
+                                    <label className="label">Email</label>
+                                    <input
+                                        type="email"
+                                        className="input-field"
+                                        autoFocus
+                                        autoComplete="username"
+                                        value={loginEmail}
+                                        onChange={(e) => setLoginEmail(e.target.value)}
+                                        placeholder="name@crs-worldwide.com"
+                                        required
+                                    />
+                                </div>
+                                <div>
+                                    <label className="label">Password</label>
+                                    <input
+                                        type="password"
+                                        className="input-field"
+                                        autoComplete="current-password"
+                                        value={loginPassword}
+                                        onChange={(e) => setLoginPassword(e.target.value)}
+                                        placeholder="••••••••"
+                                        required
+                                    />
+                                </div>
+                                {loginError && (
+                                    <div style={{ color: '#f87171', fontSize: '0.85rem' }}>{loginError}</div>
+                                )}
+                                <div style={{ fontSize: '0.8rem', color: '#94a3b8' }}>
+                                    For CRS admins and field engineers. Accounts are created by an admin.
+                                </div>
+                                <div style={{ display: 'flex', gap: '1rem', marginTop: '0.5rem' }}>
+                                    <button type="button" onClick={() => setShowAdminLogin(false)} className="btn-secondary" style={{ flex: 1 }}>Cancel</button>
+                                    <button type="submit" className="btn-primary" style={{ flex: 2 }} disabled={isLoggingIn}>
+                                        {isLoggingIn ? 'Signing in…' : 'Sign in'}
                                     </button>
                                 </div>
-                            ) : (
-                                <form onSubmit={handleAdminLoginSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                                    {loginRole === 'admin' ? (
-                                        <div>
-                                            <label className="label">Admin Password</label>
-                                            <input
-                                                type="password"
-                                                className="input-field"
-                                                autoFocus
-                                                value={adminPasswordInput}
-                                                onChange={(e) => setAdminPasswordInput(e.target.value)}
-                                                placeholder="••••••••"
-                                            />
-                                        </div>
-                                    ) : (
-                                        <>
-                                            <div>
-                                                <label className="label">Full Name *</label>
-                                                <input
-                                                    type="text"
-                                                    className="input-field"
-                                                    autoFocus
-                                                    value={fieldEngineerName}
-                                                    onChange={(e) => setFieldEngineerName(e.target.value)}
-                                                    placeholder="John Doe"
-                                                    required
-                                                />
-                                            </div>
-                                            <div>
-                                                <label className="label">Phone / Email (Optional)</label>
-                                                <input
-                                                    type="text"
-                                                    className="input-field"
-                                                    value={fieldEngineerContact}
-                                                    onChange={(e) => setFieldEngineerContact(e.target.value)}
-                                                    placeholder="+251 911..."
-                                                />
-                                            </div>
-                                        </>
-                                    )}
-                                    <div style={{ display: 'flex', gap: '1rem', marginTop: '0.5rem' }}>
-                                        <button type="button" onClick={() => setLoginRole('')} className="btn-secondary" style={{ flex: 1 }}>Back</button>
-                                        <button type="submit" className="btn-primary" style={{ flex: 2 }}>Unlock Dashboard</button>
-                                    </div>
-                                </form>
-                            )}
+                            </form>
                         </div>
                     </div>
                 )}
@@ -716,6 +736,7 @@ function App() {
                     fetchApplianceCatalog={fetchApplianceCatalog}
                     userRole={userRole}
                     currentUser={currentUser}
+                    onSignOut={handleSignOut}
                     onPushToCalculator={handlePushToCalculator}
                 />
             </ErrorBoundary>

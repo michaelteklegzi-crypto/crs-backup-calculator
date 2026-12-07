@@ -28,9 +28,13 @@ const AdvisoryModal = ({ isOpen, onClose, mode = 'report', userType, results }) 
         setIsLoading(true);
 
         try {
-            // First, Insert the Lead
-            const { data: leadData, error: leadError } = await supabase.from('leads')
+            // First, Insert the Lead.
+            // The id is generated here because public visitors may insert but not read
+            // leads back (row-level security), so `.select()` after insert isn't allowed.
+            const leadId = crypto.randomUUID();
+            const { error: leadError } = await supabase.from('leads')
                 .insert([{
+                    id: leadId,
                     name: formData.name,
                     email: formData.email,
                     phone: formData.phone || null,
@@ -38,15 +42,13 @@ const AdvisoryModal = ({ isOpen, onClose, mode = 'report', userType, results }) 
                     location: formData.city || null,
                     source: userType,
                     status: 'new'
-                }])
-                .select();
+                }]);
 
             if (leadError) throw leadError;
 
             // Second, if we have active results (which we do if mode='report'), save the proposal
-            if (results && leadData && leadData.length > 0) {
-                const leadId = leadData[0].id;
-                
+            if (results) {
+
                 const { error: propError } = await supabase.from('proposals').insert([{
                     lead_id: leadId,
                     system_size_pv_kw: results.systemSize?.recommended?.pvKw || 0,
