@@ -6,7 +6,8 @@ This application is built with **React (Vite)** and uses **Supabase** for the ba
 
 Before deploying, ensure you have:
 1.  **Supabase Project:** Your Supabase project should be set up with the correct database schema.
-    - Run the contents of `setup_database.sql`, `update_schema_banks.sql`, and **`setup_admin_cost_module.sql`** in your Supabase SQL Editor.
+    - New project: run the table parts of the scripts in `supabase/legacy/` (see its README), then every file in `supabase/migrations/` in name order, in the Supabase SQL Editor.
+    - Existing project: run only the migrations you haven't run yet.
 2.  **Supabase Credentials:** You will need your project URL and Anon Key.
 3.  **GitHub Account:** Recommended for continuous deployment.
 
@@ -28,6 +29,7 @@ Vercel is the creators of Next.js and offers excellent support for Vite apps.
     - Add the following keys (copy values from your Supabase project settings):
       - `VITE_SUPABASE_URL`: Your Supabase Project URL
       - `VITE_SUPABASE_ANON_KEY`: Your Supabase Anon/Public Key
+      - `ALLRATESTODAY_API_KEY` (optional): backup source for the Commercial Bank of Ethiopia exchange rate
 7.  Click **"Deploy"**.
 
 ### Option B: Command Line Deployment

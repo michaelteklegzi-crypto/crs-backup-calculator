@@ -92,7 +92,7 @@ const STEPS = [
     { id: 3, label: 'Review' }
 ];
 
-const GuidedCalculator = ({ userType, appliances, setAppliances, outageHours, setOutageHours, phase, setPhase, systemType = 'solar', setSystemType, site, setSite, defaultPsh, applianceCatalog, isLoadingCatalog, onCalculate, onBack }) => {
+const GuidedCalculator = ({ userType, appliances, setAppliances, outageHours, setOutageHours, phase, setPhase, systemType = 'solar', setSystemType, site, setSite, defaultPsh, outageDaysPerWeek = 7, setOutageDaysPerWeek, outageStartHour = 18, setOutageStartHour, applianceCatalog, isLoadingCatalog, onCalculate, onBack }) => {
     const [currentStep, setCurrentStep] = useState(1);
     const [activeCategory, setActiveCategory] = useState(null);
 
@@ -342,6 +342,28 @@ const GuidedCalculator = ({ userType, appliances, setAppliances, outageHours, se
                                     </div>
                                 </div>
                             </div>
+
+                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginTop: '1.5rem' }}>
+                                <div style={{ padding: '1.25rem', background: 'rgba(255,255,255,0.03)', borderRadius: '1rem' }}>
+                                    <label className="label" htmlFor="outage-days" style={{ display: 'block' }}>Outage days per week</label>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+                                        <input id="outage-days" type="range" min="1" max="7" step="1" value={outageDaysPerWeek}
+                                            onChange={(e) => setOutageDaysPerWeek && setOutageDaysPerWeek(Number(e.target.value))} style={{ flex: 1 }} />
+                                        <div style={{ fontSize: '1.25rem', fontWeight: 600, color: 'white', minWidth: '60px', textAlign: 'right' }}>{outageDaysPerWeek} / 7</div>
+                                    </div>
+                                    <div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)', marginTop: '0.5rem' }}>Used for fuel and running-cost savings. The battery is sized for one full outage.</div>
+                                </div>
+                                <div style={{ padding: '1.25rem', background: 'rgba(255,255,255,0.03)', borderRadius: '1rem' }}>
+                                    <label className="label" htmlFor="outage-start" style={{ display: 'block' }}>Outages usually start at</label>
+                                    <select id="outage-start" className="input-field" value={outageStartHour}
+                                        onChange={(e) => setOutageStartHour && setOutageStartHour(Number(e.target.value))}>
+                                        {Array.from({ length: 24 }, (_, h) => (
+                                            <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>
+                                        ))}
+                                    </select>
+                                    <div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)', marginTop: '0.5rem' }}>Shown on the 24-hour chart to check the battery holds through it.</div>
+                                </div>
+                            </div>
                         </div>
                     )}
 
@@ -434,16 +456,24 @@ const GuidedCalculator = ({ userType, appliances, setAppliances, outageHours, se
                                         </span>
                                     )}
                                 </div>
+                                <div style={{ padding: '0.5rem 1rem', fontSize: '0.75rem', color: 'var(--color-text-muted)', borderBottom: '1px solid var(--color-border-glass)' }}>
+                                    Untick "In outage" for appliances you own but can do without during a blackout. They still count for solar and bill savings, but not for the battery.
+                                </div>
                                 <div style={{ maxHeight: '300px', overflowY: 'auto' }}>
                                     {appliances.length === 0 ? (
                                         <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--color-text-muted)' }}>No appliances selected.</div>
                                     ) : (
                                         appliances.map(app => (
-                                            <div key={app.id} className="keep-grid" style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 1fr 30px', gap: '1rem', padding: '1rem', borderBottom: '1px solid var(--color-border-glass)', alignItems: 'center' }}>
+                                            <div key={app.id} className="keep-grid" style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 0.6fr 1fr 1.1fr 30px', gap: '1rem', padding: '1rem', borderBottom: '1px solid var(--color-border-glass)', alignItems: 'center' }}>
                                                 <div style={{ color: 'white' }}>{app.name}</div>
                                                 <div style={{ color: 'var(--color-text-muted)' }}>{app.watts}W</div>
                                                 <div style={{ color: 'var(--color-text-muted)' }}>x {app.quantity}</div>
                                                 <div style={{ color: 'var(--color-text-muted)' }}>{app.hours} h/day</div>
+                                                <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.75rem', color: app.backup === false ? '#64748b' : 'var(--color-accent-emerald)', cursor: 'pointer', whiteSpace: 'nowrap' }} title="Keep this appliance running during outages">
+                                                    <input type="checkbox" checked={app.backup !== false}
+                                                        onChange={(e) => setAppliances(prev => prev.map(a => a.id === app.id ? { ...a, backup: e.target.checked } : a))} />
+                                                    In outage
+                                                </label>
                                                 <button onClick={() => removeLoad(app.id)} style={{ color: '#ef4444', background: 'none', cursor: 'pointer', padding: 0 }}><Trash2 size={16} /></button>
                                             </div>
                                         ))

@@ -1378,6 +1378,8 @@ https://crs-worldwide.com
                         clientName={renderingReportForLead.name}
                         userType={renderingReportForLead.source}
                         outageHours={renderingReportForLead.proposals[0].analysis_json.config?.outageHours || 4}
+                        quote={renderingReportForLead.proposals[0].analysis_json.quote}
+                        config={renderingReportForLead.proposals[0].analysis_json.config}
                     />
                 </div>
             )}

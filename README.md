@@ -1,44 +1,42 @@
-#  | CRS Backup Power & Finanace Calculator 
-## | powered by Mike
+# CRS Backup Power & Finance Calculator
 
-A premium, interactive solar design tool built for **Climate Resilient Solutions (CRS)**. 
-Inspired by the "Solarazma" philosophy, this calculator provides clean, real-time visualization of energy flows and financial impacts.
+Sizing and financing tool for **Climate Resilient Solutions (CRS)** backup power systems.
+Live at https://crs-backup-calculator.vercel.app
 
-## Key Features
-- **Real-Time Design**: System sizing updates instantly as you adjust appliances and constraints.
-- **Hourly Visualization**: See a 24-hour simulation of Solar Generation vs. Consumption vs. Battery State of Charge.
-- **Financial Transparency**: Clear comparison of Solar CAPEX vs. Diesel OPEX over 7 years.
-- **Glassmorphic UI**: A modern, dark-themed interface designed for clarity and engagement.
+## What it does
+- **Load builder**: presets and an appliance catalog; daily hours, duty cycle, start-up surge, and which appliances run during an outage
+- **Two system types**: Solar + Battery, or Battery only (grid-charged)
+- **Any location**: search a place or use the device's location; monthly sun hours and temperature come from NASA POWER
+- **Sizing**: battery (outage energy, depth of discharge, ageing), inverter (continuous + motor start), PV (itemised losses + heat)
+- **24-hour check**: solar, load and battery through a chosen outage window
+- **Finance**: 15-year comparison with a load-sized diesel generator (650,000 ETB / 3.5 L/h minimum), payback, NPV, IRR, packages, and loan repayment vs monthly savings
+- **Staff area** (Supabase login): leads, proposals with quote numbers, field audits, bank partners, appliance catalog, pricing with the live Commercial Bank of Ethiopia exchange rate
 
-## Project Structure
-- `src/components/`
-  - `Calculator.jsx`: Interactive load builder.
-  - `Results.jsx`: Dual-view visualization (Energy Flow & Financials).
-  - `AdminPanel.jsx`: Configuration for extensive system parameters.
-- `src/utils/logic.js`: 
-  - `calculateSystemSize`: Autosizing based on load.
-  - `calculateHourlyEnergy`: 24h simulation engine (Gaussian solar + weighted load profiles).
-  - `calculateFinancials`: ROI and TCO engine.
+How every number is calculated: [calculation_methodology.md](calculation_methodology.md)
 
-## Getting Started
+## Project layout
+| Path | What |
+|---|---|
+| `src/utils/logic.js` | Sizing & finance engine (pure functions, tested in `logic.test.js`) |
+| `src/components/` | Screens: `GuidedCalculator`, `PremiumResults`, `LoanCalculator`, `AdminPanel`, `SiteLocationPicker`, … |
+| `api/` | Vercel server functions: `exchange-rate` (CBE), `solar-resource` (NASA POWER), `geocode` (OpenStreetMap) |
+| `supabase/migrations/` | Database changes, run in name order in Supabase SQL Editor |
+| `supabase/legacy/` | Original table scripts (see its README before running) |
+| `server/solarman/` | Solarman sync code, server-only |
+| `tests/` | Tests for the `api/` functions |
 
-1. **Install Dependencies**
-   ```bash
-   npm install
-   ```
+## Run locally
+```bash
+npm install
+npm run dev     # http://localhost:5173 (api/ routes need `vercel dev`)
+npm test        # engine + API tests
+npm run build
+```
 
-2. **Run Locally**
-   ```bash
-   npm run dev
-   ```
+## Configuration (Vercel → Settings → Environment Variables)
+| Variable | Needed for |
+|---|---|
+| `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | Database and staff login |
+| `ALLRATESTODAY_API_KEY` (optional) | Backup source for the CBE exchange rate |
 
-3. **Build for Production**
-   ```bash
-   npm run build
-   ```
-
-## Design Philosophy
-This app follows the "Solarazma" principles:
-- **Educational**: Helps users understand *when* they use energy, not just how much.
-- **Transparent**: Assumptions are visible (via Admin panel) and results are explained clearly.
-- **Aesthetic**: Uses high-contrast energy colors (Amber/Emerald) against deep slate backgrounds for readability and "premium" feel.
+Staff accounts: create users in Supabase Authentication, then set `app_metadata.role` to `admin` or `field` (see `supabase/migrations/20261207_secure_rls.sql`).

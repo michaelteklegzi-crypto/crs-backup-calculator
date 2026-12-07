@@ -82,6 +82,7 @@ export const DEFAULT_CONSTANTS = {
     // ---- Investment appraisal ----
     ANALYSIS_YEARS: 15,
     DISCOUNT_RATE: 0.15,
+    QUOTE_VALID_DAYS: 14, // Prices depend on the exchange rate, so quotes expire
 
     SETTINGS_VERSION: 2 // Bump when a setting's meaning changes; see migrateSettings()
 };
@@ -233,7 +234,9 @@ export function calculateSystemSize(loadProfile, outageHours, phase = 'unknown',
     const coincidenceFactor = getCoincidenceFactor(applianceCount);
     const backupLoads = loads.filter(l => l.backup && l.quantity > 0);
     const maxSingleLoad = backupLoads.length > 0 ? Math.max(...backupLoads.map(i => i.watts)) : 0;
-    const peakPowerW = Math.max(backupRawPeakW * coincidenceFactor, maxSingleLoad);
+    // A field-measured peak (from a site audit) overrides the estimate when higher
+    const measuredPeakW = Math.max(0, num(options.measuredPeakW));
+    const peakPowerW = Math.max(backupRawPeakW * coincidenceFactor, maxSingleLoad, measuredPeakW);
 
     // 3. Motor start-up: biggest surge on top of everything else running
     let surgePowerW = peakPowerW;
@@ -274,6 +277,7 @@ export function calculateSystemSize(loadProfile, outageHours, phase = 'unknown',
         systemType,
         totalDailyEnergyWh,
         backupEnergyWh,
+        measuredPeakW: measuredPeakW || null,
         peakPowerW,
         surgePowerW,
         coincidenceFactor,
@@ -348,6 +352,20 @@ export function sizeGenerator(systemSize, outageHoursPerDay, constants = DEFAULT
 // Finance
 // ---------------------------------------------------------------------------
 
+/** IRR by bisection. Returns null when there is no up-front investment or no sign change. */
+export function internalRateOfReturn(cashflows) {
+    if (!cashflows.length || cashflows[0] >= 0) return null;
+    const npv = (r) => cashflows.reduce((acc, cf, t) => acc + cf / Math.pow(1 + r, t), 0);
+    let lo = -0.99, hi = 10;
+    if (npv(lo) * npv(hi) > 0) return null;
+    for (let i = 0; i < 200; i++) {
+        const mid = (lo + hi) / 2;
+        if (npv(lo) * npv(mid) <= 0) hi = mid; else lo = mid;
+        if (hi - lo < 1e-7) break;
+    }
+    return Number(((lo + hi) / 2).toFixed(4));
+}
+
 /**
  * CRS system vs diesel generator over ANALYSIS_YEARS (default 15).
  * Includes panel degradation, battery replacement in BATTERY_LIFE_YEARS, grid & fuel inflation.
@@ -357,6 +375,9 @@ export function calculateFinancials(systemSize, userInputs, constantsIn = DEFAUL
     const c = { ...DEFAULT_CONSTANTS, ...constantsIn };
     const { units, pvKw, is3Phase } = systemSize.recommended;
     const { outageHoursPerDay } = userInputs;
+    // Outages don't happen every day everywhere: scale running costs by days per week
+    const outageDaysPerWeek = Math.min(7, Math.max(0, num(userInputs.outageDaysPerWeek, 7)));
+    const outageShare = outageDaysPerWeek / 7;
     const batteryOnly = systemSize.systemType === SYSTEM_TYPES.BATTERY_ONLY;
     const years = Math.max(1, Math.round(num(c.ANALYSIS_YEARS, 15)));
 
@@ -376,16 +397,24 @@ export function calculateFinancials(systemSize, userInputs, constantsIn = DEFAUL
     const dailyOutageKwh = systemSize.backupEnergyWh !== undefined
         ? systemSize.backupEnergyWh / 1000
         : (outageHoursPerDay / 24) * dailyLoadKwh;
-    const annualOutageKwh = dailyOutageKwh * 365;
+    const annualOutageKwh = dailyOutageKwh * 365 * outageShare;
     const annualGridKwh_DieselScenario = Math.max(0, annualLoadKwh - annualOutageKwh);
 
     const dailyFuelLiters = generator.fuelLph * outageHoursPerDay;
-    const annualFuelCostStart = dailyFuelLiters * 365 * c.FUEL_PRICE_PER_LITER;
-    const annualGenMaintenance = outageHoursPerDay * 365 * c.GEN_MAINTENANCE_COST_PER_HOUR;
+    const annualFuelCostStart = dailyFuelLiters * 365 * outageShare * c.FUEL_PRICE_PER_LITER;
+    const annualGenMaintenance = outageHoursPerDay * 365 * outageShare * c.GEN_MAINTENANCE_COST_PER_HOUR;
 
     const site = resolveSite(systemSize.site, c);
     const pvEff = systemSize.pvEfficiency ?? pvSystemEfficiency(c, site.tMax);
-    const annualSolarYear1 = batteryOnly ? 0 : pvKw * site.annualPsh * pvEff * 365;
+    const annualSolarGenerated = batteryOnly ? 0 : pvKw * site.annualPsh * pvEff * 365;
+    // Only solar the home actually uses (directly or via the battery) saves money; the rest is spilled.
+    // The share comes from the 24-hour simulation for this load profile.
+    let selfConsumption = 1;
+    if (annualSolarGenerated > 0) {
+        const sim = calculateHourlyEnergy(systemSize, systemSize.totalDailyEnergyWh, userInputs.userType || 'residential', [], c);
+        selfConsumption = sim.summary.selfConsumption;
+    }
+    const annualSolarYear1 = annualSolarGenerated * selfConsumption;
     // Battery-only: outage energy is bought from the grid, plus charging losses
     const chargingLossKwh = batteryOnly ? annualOutageKwh * (1 / c.GRID_CHARGE_EFFICIENCY - 1) : 0;
     const maintenance = batteryOnly ? c.MAINTENANCE_ANNUAL_BATTERY_ONLY : c.MAINTENANCE_ANNUAL_SOLAR;
@@ -433,10 +462,9 @@ export function calculateFinancials(systemSize, userInputs, constantsIn = DEFAUL
 
     const year1Savings = comparisonData[1].DieselYearly - comparisonData[1].SolarYearly;
     const monthlySavingsYear1 = Math.round(year1Savings / 12);
-    let npvSavings = -(totalCapexSolar - totalCapexDiesel);
-    for (let y = 1; y < comparisonData.length; y++) {
-        npvSavings += (comparisonData[y].DieselYearly - comparisonData[y].SolarYearly) / Math.pow(1 + c.DISCOUNT_RATE, y);
-    }
+    const cashflows = comparisonData.map((d, y) => (y === 0 ? -(totalCapexSolar - totalCapexDiesel) : d.DieselYearly - d.SolarYearly));
+    const npvSavings = cashflows.reduce((acc, cf, y) => acc + cf / Math.pow(1 + c.DISCOUNT_RATE, y), 0);
+    const irr = internalRateOfReturn(cashflows);
 
     // Reporting metrics
     const at = (y) => comparisonData.find(d => d.year === Math.min(y, years));
@@ -461,7 +489,9 @@ export function calculateFinancials(systemSize, userInputs, constantsIn = DEFAUL
         paybackMonths,
         monthlySavingsYear1,
         npvSavings: Math.round(npvSavings),
+        irr, // null when the CRS system costs less up front (no investment to earn a return on)
         analysisYears: years,
+        outageDaysPerWeek,
         generator,
         comparisonData,
         analysis: {
@@ -469,7 +499,9 @@ export function calculateFinancials(systemSize, userInputs, constantsIn = DEFAUL
             year3TotalSolar,
             annualBillSavings,
             solarFraction,
-            annualSolarKwh: Math.round(annualSolarYear1),
+            annualSolarKwh: Math.round(annualSolarGenerated),
+            annualSolarUsedKwh: Math.round(annualSolarYear1),
+            selfConsumption: Number(selfConsumption.toFixed(2)),
             tco5YearSolar: at(5).Solar,
             tco5YearDiesel: at(5).Diesel,
             tcoLifetimeSolar: at(years).Solar,
@@ -482,7 +514,12 @@ export function calculateFinancials(systemSize, userInputs, constantsIn = DEFAUL
 // 24-hour simulation
 // ---------------------------------------------------------------------------
 
-export function calculateHourlyEnergy(systemSize, totalDailyLoadWh, userType = 'residential', appliances = [], constants = DEFAULT_CONSTANTS) {
+/**
+ * 24-hour simulation. simOptions: { outageStartHour (0-23), outageHours } - during that window the grid
+ * is off and only solar + battery can serve the load. A warm-up day runs first so the battery's
+ * state of charge is realistic. Battery-only systems recharge from the grid whenever it is on.
+ */
+export function calculateHourlyEnergy(systemSize, totalDailyLoadWh, userType = 'residential', appliances = [], constants = DEFAULT_CONSTANTS, simOptions = {}) {
     const { pvKw, batteryKwh } = systemSize.recommended;
     const c = { ...DEFAULT_CONSTANTS, ...constants };
     const site = resolveSite(systemSize.site, c);
@@ -542,40 +579,82 @@ export function calculateHourlyEnergy(systemSize, totalDailyLoadWh, userType = '
     const shapeSum = shape.reduce((a, b) => a + b, 0);
     const dailySolarWh = pvKw * 1000 * site.annualPsh * pvEff;
 
-    for (let i = 0; i < 24; i++) {
-        const solarGenWh = dailySolarWh * (shape[i] / shapeSum);
-        const loadWh = totalDailyLoadWh * normalizedDist[i];
-        const netEnergy = solarGenWh - loadWh;
-        let gridImport = 0, gridExport = 0, batteryFlow = 0;
+    const batteryOnly = systemSize.systemType === SYSTEM_TYPES.BATTERY_ONLY;
+    const chargerWh = Math.max(0, Math.min(systemSize.recommended.inverterKw || 0, batteryKwh * c.GRID_CHARGER_C_RATE)) * 1000;
+    const outageHours = Math.max(0, Math.min(24, Math.round(num(simOptions.outageHours, 0))));
+    const outageStart = ((Math.round(num(simOptions.outageStartHour, 18)) % 24) + 24) % 24;
+    const isGridOff = (h) => outageHours > 0 && ((h - outageStart + 24) % 24) < outageHours;
 
-        if (netEnergy > 0) {
-            const chargeAmount = Math.min(netEnergy, batteryCapacityWh - batterySoC);
-            batterySoC += chargeAmount;
-            batteryFlow = chargeAmount;
-            gridExport = netEnergy - chargeAmount;
-        } else {
-            const deficit = -netEnergy;
-            const dischargeAmount = Math.min(deficit, Math.max(0, batterySoC - minSoCWh));
-            batterySoC -= dischargeAmount;
-            batteryFlow = -dischargeAmount;
-            gridImport = deficit - dischargeAmount;
+    // Backup reserve: outside outages the battery only cycles down to what the outage needs
+    // (as hybrid inverters do with a "backup reserve" setting), and is topped up from the grid if solar falls short.
+    const outageNeedWh = outageHours > 0 ? (systemSize.backupEnergyWh || 0) / c.INVERTER_EFFICIENCY : 0;
+    const reserveWh = Math.min(batteryCapacityWh, minSoCWh + outageNeedWh);
+
+    let solarTotal = 0, exportTotal = 0, unservedTotal = 0;
+    for (let day = 0; day < 2; day++) { // day 0 = warm-up, day 1 = reported
+        for (let i = 0; i < 24; i++) {
+            const gridOff = isGridOff(i);
+            const solarGenWh = dailySolarWh * (shape[i] / shapeSum);
+            const loadWh = totalDailyLoadWh * normalizedDist[i];
+            const netEnergy = solarGenWh - loadWh;
+            let gridImport = 0, gridExport = 0, batteryFlow = 0, unserved = 0, gridCharge = 0;
+
+            if (netEnergy > 0) {
+                const chargeAmount = Math.min(netEnergy, batteryCapacityWh - batterySoC);
+                batterySoC += chargeAmount;
+                batteryFlow = chargeAmount;
+                gridExport = netEnergy - chargeAmount; // exported or spilled
+            } else {
+                const deficit = -netEnergy;
+                // With the grid on, a solar system serves the home from the grid and keeps the battery for outages
+                // only after the battery has done its evening shift; battery-only systems keep the battery full.
+                const floorWh = gridOff ? minSoCWh : reserveWh;
+                const useBattery = gridOff || !batteryOnly;
+                const dischargeAmount = useBattery ? Math.min(deficit, Math.max(0, batterySoC - floorWh)) : 0;
+                batterySoC -= dischargeAmount;
+                batteryFlow = -dischargeAmount;
+                const rest = deficit - dischargeAmount;
+                if (gridOff) unserved = rest; else gridImport = rest;
+            }
+            // Grid on: battery-only systems refill completely; solar systems refill up to the backup reserve
+            const targetWh = batteryOnly ? batteryCapacityWh : reserveWh;
+            if (!gridOff && batterySoC < targetWh && chargerWh > 0) {
+                gridCharge = Math.min(chargerWh, targetWh - batterySoC);
+                batterySoC += gridCharge;
+                gridImport += gridCharge / c.GRID_CHARGE_EFFICIENCY;
+                batteryFlow += gridCharge;
+            }
+
+            if (day === 1) {
+                solarTotal += solarGenWh;
+                exportTotal += gridExport;
+                unservedTotal += unserved;
+                hourlyData.push({
+                    hour: `${i}:00`,
+                    solar: Math.round(solarGenWh),
+                    load: Math.round(loadWh),
+                    batteryState: batteryCapacityWh > 0 ? Math.round((batterySoC / batteryCapacityWh) * 100) : 0,
+                    batteryFlow: Math.round(batteryFlow),
+                    gridImport: Math.round(gridImport),
+                    gridExport: Math.round(gridExport),
+                    gridOff,
+                    unserved: Math.round(unserved)
+                });
+            }
         }
-
-        hourlyData.push({
-            hour: `${i}:00`,
-            solar: Math.round(solarGenWh),
-            load: Math.round(loadWh),
-            batteryState: batteryCapacityWh > 0 ? Math.round((batterySoC / batteryCapacityWh) * 100) : 0,
-            batteryFlow: Math.round(batteryFlow),
-            gridImport: Math.round(gridImport),
-            gridExport: Math.round(gridExport)
-        });
     }
+
+    const summary = {
+        selfConsumption: solarTotal > 0 ? Math.max(0, Math.min(1, (solarTotal - exportTotal) / solarTotal)) : 1,
+        unservedWh: Math.round(unservedTotal),
+        outageStartHour: outageHours > 0 ? outageStart : null,
+        outageHours
+    };
 
     if (systemSize.systemType === SYSTEM_TYPES.BATTERY_ONLY) {
         note = 'Battery-only system: the battery is charged from the grid and powers your loads when the grid fails. ' + note;
     }
-    return { data: hourlyData, note };
+    return { data: hourlyData, note, summary };
 }
 
 // ---------------------------------------------------------------------------

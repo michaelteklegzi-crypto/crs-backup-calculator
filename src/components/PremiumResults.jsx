@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import {
     AreaChart, Area, LineChart, Line, ComposedChart,
-    XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer
+    XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, ReferenceArea
 } from 'recharts';
 import {
     Download, Share2, Sun, Battery, Zap, DollarSign,
@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { calculateSystemSize, calculateFinancials, DEFAULT_CONSTANTS } from '../utils/logic'; // Import logic functions
 
-const PremiumResults = ({ systemSize, financials, comparisonData, hourlyData, hourlyNote, onGetProposal, onFinance, onOpenAdvisory, userType, outageHours, constants = DEFAULT_CONSTANTS, reportId = 'premium-results-report' }) => {
+const PremiumResults = ({ systemSize, financials, comparisonData, hourlyData, hourlyNote, hourlySummary, quote, outageDaysPerWeek = 7, onSelectPackage, onGetProposal, onFinance, onOpenAdvisory, userType, outageHours, constants = DEFAULT_CONSTANTS, reportId = 'premium-results-report' }) => {
     const [activeSection, setActiveSection] = useState('overview'); // 'overview' | 'financial' | 'reliability'
     const [showBreakdown, setShowBreakdown] = useState(false);
     const [technicalView, setTechnicalView] = useState(false);
@@ -37,6 +37,34 @@ const PremiumResults = ({ systemSize, financials, comparisonData, hourlyData, ho
     const siteInfo = systemSize.site || {};
     const chargerKw = Math.max(0.1, Math.min(inverterKw, batteryKwh * c.GRID_CHARGER_C_RATE));
     const rechargeHours = ((systemSize.backupEnergyWh || 0) / 1000 / c.GRID_CHARGE_EFFICIENCY) / chargerKw;
+
+    // Outage window(s) on the 24-hour chart (may wrap past midnight)
+    const outageRanges = [];
+    if (Array.isArray(hourlyData)) {
+        let start = null;
+        hourlyData.forEach((h, i) => {
+            if (h.gridOff && start === null) start = i;
+            if ((!h.gridOff || i === hourlyData.length - 1) && start !== null) {
+                const end = h.gridOff ? i : i - 1;
+                outageRanges.push([hourlyData[start].hour, hourlyData[end].hour]);
+                start = null;
+            }
+        });
+    }
+
+    // Packages: shorter, chosen and longer backup, same loads and site
+    // Plain computation (no hook): this runs after an early return above, where hooks are not allowed
+    const packages = (() => {
+        if (!Array.isArray(systemSize.loads) || systemSize.loads.length === 0) return [];
+        const hrs = [Math.max(1, Math.round(outageHours / 2)), outageHours, Math.min(24, Math.round(outageHours * 1.5))]
+            .filter((v, i, arr) => arr.indexOf(v) === i);
+        const names = { [hrs[0]]: 'Essential', [outageHours]: 'Recommended' };
+        return hrs.map(h => {
+            const size = calculateSystemSize(systemSize.loads, h, is3Phase ? '3-phase' : '1-phase', constants, { systemType: systemSize.systemType, site: systemSize.site, measuredPeakW: systemSize.measuredPeakW });
+            const money = calculateFinancials(size, { outageHoursPerDay: h, outageDaysPerWeek, userType }, constants);
+            return { hours: h, name: names[h] || 'Extended', batteryKwh: size.recommended.batteryKwh, capex: money.capexSolar, monthly: money.monthlySavingsYear1, current: h === outageHours };
+        });
+    })();
     const { capexSolar, capexDiesel, analysis } = financials;
 
     const formatCurrency = (val) => new Intl.NumberFormat('en-ET', {
@@ -168,6 +196,11 @@ const PremiumResults = ({ systemSize, financials, comparisonData, hourlyData, ho
                         <h1 style={{ fontSize: '2.5rem', fontWeight: 700, background: 'linear-gradient(to right, #fff, #94a3b8)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', margin: 0 }}>
                             Power Architecture Report
                         </h1>
+                        {quote && (
+                            <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)', marginTop: '0.5rem' }}>
+                                Quote {quote.number} · valid until {new Date(quote.validUntil).toLocaleDateString()} (prices follow the exchange rate)
+                            </div>
+                        )}
                     </div>
                     <div className="results-stats" style={{ display: 'flex', gap: '3rem', fontSize: '0.9rem', color: 'var(--color-text-muted)' }}>
                         <div>
@@ -338,6 +371,10 @@ const PremiumResults = ({ systemSize, financials, comparisonData, hourlyData, ho
                                     {showSoC && <YAxis yAxisId="right" orientation="right" domain={[0, 100]} hide />}
 
                                     <Tooltip contentStyle={{ background: '#0f172a', border: '1px solid rgba(255,255,255,0.1)' }} />
+                                    {outageRanges.map(([x1, x2], i) => (
+                                        <ReferenceArea key={i} yAxisId="left" x1={x1} x2={x2} fill="#eab308" fillOpacity={0.12} stroke="#eab308" strokeOpacity={0.4}
+                                            label={i === 0 ? { value: 'Grid off', position: 'insideTop', fill: '#eab308', fontSize: 11 } : undefined} />
+                                    ))}
                                     <Area type="monotone" yAxisId="left" dataKey="solar" name="Solar Yield" stroke="var(--color-primary)" fill="url(#colorSolar)" />
                                     <Line type="step" yAxisId="left" dataKey="load" name="Consumption" stroke="#cbd5e1" strokeWidth={2} dot={false} strokeDasharray="5 5" />
                                     {showSoC && <Line type="monotone" yAxisId="right" dataKey="batteryState" name="Battery %" stroke="var(--color-secondary)" strokeWidth={2} dot={false} />}
@@ -345,6 +382,13 @@ const PremiumResults = ({ systemSize, financials, comparisonData, hourlyData, ho
                                 </ComposedChart>
                             </ResponsiveContainer>
                         </div>
+                        {hourlySummary?.outageHours > 0 && (
+                            <div style={{ fontSize: '0.85rem', marginTop: '0.5rem', color: hourlySummary.unservedWh > 0 ? '#f87171' : 'var(--color-accent-emerald)' }}>
+                                {hourlySummary.unservedWh > 0
+                                    ? `About ${(hourlySummary.unservedWh / 1000).toFixed(1)} kWh of load is not covered during the ${hourlySummary.outageHours}-hour outage shown.`
+                                    : `The battery carries all selected loads through the ${hourlySummary.outageHours}-hour outage shown (shaded).`}
+                            </div>
+                        )}
 
                         {/* Performance Metrics & Narrative */}
                         {!isBatteryOnly && (
@@ -490,6 +534,9 @@ const PremiumResults = ({ systemSize, financials, comparisonData, hourlyData, ho
                                 <div>
                                     <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>Projected ROI</div>
                                     <div style={{ fontSize: '1.25rem', fontWeight: 700, color: 'white' }}>{financials.roiYears === 0 ? 'Immediate' : `${financials.roiYears} Years`}</div>
+                                    {financials.irr != null && (
+                                        <div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>Return on the extra cost: {Math.round(financials.irr * 100)}%/yr</div>
+                                    )}
                                 </div>
                                 <div>
                                     <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>Annual Savings vs Diesel</div>
@@ -519,6 +566,33 @@ const PremiumResults = ({ systemSize, financials, comparisonData, hourlyData, ho
                             </div>
                         </div>
                     </div>
+
+                    {/* PACKAGES */}
+                    {packages.length > 1 && (
+                        <div className="card" style={{ padding: '1.25rem', background: 'rgba(255,255,255,0.02)' }}>
+                            <h3 style={{ fontSize: '1rem', color: 'white', marginBottom: '0.75rem' }}>Compare backup packages</h3>
+                            <div style={{ display: 'grid', gap: '0.6rem' }}>
+                                {packages.map(p => (
+                                    <button
+                                        key={p.hours}
+                                        onClick={() => !p.current && onSelectPackage && onSelectPackage(p.hours)}
+                                        aria-pressed={p.current}
+                                        style={{
+                                            display: 'grid', gridTemplateColumns: '1fr auto', gap: '0.25rem 1rem', textAlign: 'left',
+                                            padding: '0.75rem 1rem', borderRadius: '0.75rem', cursor: p.current ? 'default' : 'pointer',
+                                            border: p.current ? '2px solid var(--color-accent-emerald)' : '1px solid var(--color-border-glass)',
+                                            background: p.current ? 'rgba(16, 185, 129, 0.08)' : 'rgba(255,255,255,0.02)', color: 'white'
+                                        }}
+                                    >
+                                        <span style={{ fontWeight: 600 }}>{p.name} · {p.hours} h backup{p.current ? ' (current)' : ''}</span>
+                                        <span style={{ fontWeight: 700 }}>{formatCurrency(p.capex)}</span>
+                                        <span style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>{p.batteryKwh} kWh battery</span>
+                                        <span style={{ fontSize: '0.8rem', color: 'var(--color-accent-emerald)' }}>saves {formatCurrency(p.monthly)}/mo</span>
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    )}
 
                     {/* 5️⃣ NEXT ACTIONS */}
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
