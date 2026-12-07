@@ -31,11 +31,25 @@ const DESCRIPTIONS = {
     GRID_INFLATION_RATE: "Annual expected increase in grid electricity prices (decimal).",
 
     // Generator Constants
-    GEN_CAPEX: "Generator initial cost (ETB).",
-    GEN_FUEL_CONSUMPTION_LPH: "Liters of diesel consumed per hour.",
+    GEN_CAPEX: "Base generator cost (ETB). Minimum for every customer.",
+    GEN_FUEL_CONSUMPTION_LPH: "Base generator diesel use (L/hour). Minimum for every customer.",
     GEN_MAINTENANCE_COST_PER_HOUR: "Generator maintenance/hour (ETB).",
     FUEL_PRICE_PER_LITER: "Diesel fuel price (ETB).",
-    INFLATION_RATE: "Fuel inflation rate (decimal)."
+    INFLATION_RATE: "Fuel inflation rate (decimal).",
+    GEN_AUTO_SIZE: "1 = scale the comparison generator up for larger loads; 0 = always use the base generator.",
+    GEN_BASE_KVA: "Size of the base generator (kVA). Its cost and fuel use are the minimum; larger generators scale up from it.",
+    GEN_POWER_FACTOR: "Generator power factor (kW = kVA x PF).",
+    GEN_MAX_LOADING: "Maximum planned generator loading (0.8 = 80%).",
+    GEN_IDLE_LPH_PER_KVA: "Fuel burned per kVA per hour just to keep the generator running (L/h).",
+    GEN_FUEL_L_PER_KWH: "Extra fuel per kWh the generator delivers (L/kWh).",
+    DISCOUNT_RATE: "Discount rate for net present value of savings (decimal).",
+    INVERTER_EFFICIENCY: "Inverter efficiency when running from battery (0-1).",
+    INVERTER_SURGE_RATING: "How many times its rating the inverter can deliver for a few seconds (motor starts).",
+    BATTERY_RESERVE_PERCENT: "Extra battery margin for ageing / unexpected use (%).",
+    BATTERY_MAX_C_RATE: "Maximum battery discharge rate (kW per kWh).",
+    MIN_PV_PANELS: "Smallest number of panels installed.",
+    MOTOR_SURGE_FACTOR: "Default start-up multiplier for pumps, fridges, AC and other motor loads.",
+    SPEC_INVERTER_KW_3PH: "Capacity of a single 3-Phase Inverter Unit (kW)."
 };
 
 const AdminPanel = ({ constants, onUpdate, isOpen, onClose, applianceCatalog, fetchApplianceCatalog, userRole, currentUser, onSignOut, onPushToCalculator }) => {
@@ -358,8 +372,8 @@ https://crs-worldwide.com
             const newConstants = { ...localConstants, ...result.costs };
             setLocalConstants(newConstants);
 
-            // 4. Trigger Parent Update (App.jsx)
-            onUpdate(newConstants);
+            // 4. Save for everyone (App.jsx -> Supabase app_settings)
+            await onUpdate(newConstants);
 
             // 5. Refresh UI
             setExchangeRate({ rate_sell: result.exchangeRate, fetched_at: new Date().toISOString() });
@@ -469,9 +483,9 @@ https://crs-worldwide.com
         }));
     };
 
-    const handleSave = () => {
-        onUpdate(localConstants);
-        onClose();
+    const handleSave = async () => {
+        const ok = await onUpdate(localConstants);
+        if (ok !== false) onClose();
     };
 
     const formatLabel = (key) => {

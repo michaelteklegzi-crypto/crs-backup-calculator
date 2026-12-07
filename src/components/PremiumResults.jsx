@@ -463,7 +463,7 @@ const PremiumResults = ({ systemSize, financials, comparisonData, hourlyData, ho
                             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1rem' }}>
                                 <div>
                                     <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>Projected ROI</div>
-                                    <div style={{ fontSize: '1.25rem', fontWeight: 700, color: 'white' }}>{financials.roiYears} Years</div>
+                                    <div style={{ fontSize: '1.25rem', fontWeight: 700, color: 'white' }}>{financials.roiYears === 0 ? 'Immediate' : `${financials.roiYears} Years`}</div>
                                 </div>
                                 <div>
                                     <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>Annual Savings</div>

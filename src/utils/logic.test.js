@@ -156,3 +156,36 @@ describe('checkOptimality', () => {
         expect(w[0].type).toBe('warning');
     });
 });
+
+describe('generator comparison', () => {
+    it('sizes the generator to the load', () => {
+        const small = calculateFinancials(calculateSystemSize(VILLA, 4, '1-phase', C), { outageHoursPerDay: 4 }, C);
+        // Small homes get the base generator: 10 kVA, 650,000 ETB, 3.5 L/h (the minimum)
+        expect(small.generator.kva).toBe(10);
+        expect(small.capexDiesel).toBe(650000);
+        expect(small.generator.fuelLph).toBe(3.5);
+
+        const big = [load('Office AC', 3500, 3, 8), load('Lighting', 1000, 1, 10)];
+        const f = calculateFinancials(calculateSystemSize(big, 4, '3-phase', C), { outageHoursPerDay: 4 }, C);
+        // 3 x 3.5 kW AC + 1 kW: larger generator, cost and fuel scale up from the base
+        expect(f.generator.kva).toBeGreaterThan(10);
+        expect(f.capexDiesel).toBe(650000 * f.generator.kva / 10);
+        expect(f.generator.fuelLph).toBeGreaterThanOrEqual(3.5 * f.generator.kva / 10);
+    });
+
+    it('fixed mode uses the old generator constants', () => {
+        const s = calculateSystemSize(VILLA, 4, '1-phase', C);
+        const f = calculateFinancials(s, { outageHoursPerDay: 4 }, { ...C, GEN_AUTO_SIZE: 0 });
+        expect(f.capexDiesel).toBe(C.GEN_CAPEX);
+        expect(f.generator.fuelLph).toBe(C.GEN_FUEL_CONSUMPTION_LPH);
+    });
+
+    it('reports payback in months, monthly savings and NPV', () => {
+        const s = calculateSystemSize(VILLA, 8, '1-phase', C);
+        const f = calculateFinancials(s, { outageHoursPerDay: 8 }, C);
+        expect(f.paybackMonths).toBeGreaterThanOrEqual(0); // 0 = solar already cheaper on day one
+        expect(f.paybackMonths).toBeLessThanOrEqual(84);
+        expect(f.monthlySavingsYear1).toBe(Math.round((f.comparisonData[1].DieselYearly - f.comparisonData[1].SolarYearly) / 12));
+        expect(typeof f.npvSavings).toBe('number');
+    });
+});

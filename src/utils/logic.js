@@ -41,13 +41,57 @@ export const DEFAULT_CONSTANTS = {
     // Financial Risk Management
     EXCHANGE_RATE_HEDGE_PERCENT: 15, // Buffer for exchange rate volatility (%)
 
-    // Legacy Generator Constants (Restored for Comparison)
-    GEN_CAPEX: 650000, // Adjusted estimate for quality 10kVA Silent Diesel
-    GEN_FUEL_CONSUMPTION_LPH: 3.5,
+    // Diesel Generator Comparison
+    GEN_AUTO_SIZE: 1, // 1 = scale the generator UP for larger loads, 0 = always use the base generator below
+    GEN_CAPEX: 650000, // Base generator cost (quality 10kVA silent diesel) - also the MINIMUM
+    GEN_FUEL_CONSUMPTION_LPH: 3.5, // Base generator fuel use - also the MINIMUM
+    GEN_BASE_KVA: 10, // Size of the base generator; larger loads scale cost and fuel from it
+    GEN_POWER_FACTOR: 0.8, // kW = kVA x power factor
+    GEN_MAX_LOADING: 0.8, // Don't plan to run a generator above 80% of rating
+    GEN_IDLE_LPH_PER_KVA: 0.08, // Fuel burned per kVA just to keep running (no load)
+    GEN_FUEL_L_PER_KWH: 0.27, // Extra fuel per kWh delivered
     GEN_MAINTENANCE_COST_PER_HOUR: 50,
     FUEL_PRICE_PER_LITER: 100, // Adjusted market rate
-    INFLATION_RATE: 0.15 // Fuel inflation
+    INFLATION_RATE: 0.15, // Fuel inflation
+
+    // Investment appraisal
+    DISCOUNT_RATE: 0.15 // Used for net present value of savings
 };
+
+const STANDARD_GEN_KVA = [5, 7.5, 10, 12.5, 15, 20, 25, 30, 40, 50, 60, 80, 100, 125, 150, 200, 250, 300, 400, 500];
+
+/**
+ * Diesel generator that would be needed for the same backed-up load.
+ * The base generator (GEN_BASE_KVA, GEN_CAPEX, GEN_FUEL_CONSUMPTION_LPH) is the MINIMUM.
+ * Larger loads: kVA = peak kW / (power factor x max loading), rounded up to a standard size,
+ * cost and fuel scale up from the base in proportion to kVA
+ * (fuel also never below idle burn + fuel per kWh x average outage load).
+ */
+export function sizeGenerator(systemSize, outageHoursPerDay, constants = DEFAULT_CONSTANTS) {
+    const c = { ...DEFAULT_CONSTANTS, ...constants };
+    if (!c.GEN_AUTO_SIZE) {
+        return { kva: c.GEN_BASE_KVA, capex: c.GEN_CAPEX, fuelLph: c.GEN_FUEL_CONSUMPTION_LPH, avgLoadKw: null, autoSized: false };
+    }
+    const peakKw = (systemSize.peakPowerW || 0) / 1000;
+    const neededKva = peakKw / (c.GEN_POWER_FACTOR * c.GEN_MAX_LOADING);
+    const minKva = Math.max(c.GEN_BASE_KVA, neededKva);
+    const kva = STANDARD_GEN_KVA.find(s => s >= minKva - 1e-9) ?? Math.ceil(minKva / 50) * 50;
+    const scale = kva / c.GEN_BASE_KVA; // 1 for the base generator, >1 for larger loads
+
+    const hours = Math.max(0, Number(outageHoursPerDay) || 0);
+    const backupWh = systemSize.backupEnergyWh ?? ((systemSize.totalDailyEnergyWh || 0) * hours / 24);
+    const avgLoadKw = hours > 0 ? (backupWh / 1000) / hours : 0;
+    const loadBasedLph = c.GEN_IDLE_LPH_PER_KVA * kva + c.GEN_FUEL_L_PER_KWH * avgLoadKw;
+    const fuelLph = Math.max(c.GEN_FUEL_CONSUMPTION_LPH * scale, loadBasedLph);
+
+    return {
+        kva,
+        capex: Math.round(Math.max(c.GEN_CAPEX, c.GEN_CAPEX * scale)),
+        fuelLph: Number(fuelLph.toFixed(2)),
+        avgLoadKw: Number(avgLoadKw.toFixed(2)),
+        autoSized: true
+    };
+}
 
 // Appliances with motors or compressors draw several times their rated power when they start.
 const MOTOR_KEYWORDS = ['pump', 'fridge', 'refrigerator', 'freezer', 'compressor', 'air condition', 'a/c', 'washing', 'grinder', 'blender', 'motor', 'drill', 'mixer', 'fan'];
@@ -191,7 +235,8 @@ export function calculateSystemSize(loadProfile, outageHours, phase = 'unknown',
     };
 }
 
-export function calculateFinancials(systemSize, userInputs, constants) {
+export function calculateFinancials(systemSize, userInputs, constantsIn = DEFAULT_CONSTANTS) {
+    const constants = { ...DEFAULT_CONSTANTS, ...constantsIn };
     const { units, pvKw, is3Phase } = systemSize.recommended;
     const { outageHoursPerDay } = userInputs;
 
@@ -204,8 +249,9 @@ export function calculateFinancials(systemSize, userInputs, constants) {
 
     const totalCapexSolar = costPV + costBattery + costInverter + constants.COST_INSTALLATION_FLAT;
 
-    // 2. CAPEX: Diesel Generator
-    const totalCapexDiesel = constants.GEN_CAPEX;
+    // 2. CAPEX: Diesel Generator (sized to the same load)
+    const generator = sizeGenerator(systemSize, outageHoursPerDay, constants);
+    const totalCapexDiesel = generator.capex;
 
     // 3. Operational Costs (OPEX) Setup
     const dailyLoadKwh = systemSize.totalDailyEnergyWh / 1000;
@@ -214,11 +260,13 @@ export function calculateFinancials(systemSize, userInputs, constants) {
     // Diesel Scenario:
     // - Outage Consumption: Covered by Diesel
     // - Normal Consumption: Covered by Grid
-    const dailyOutageKwh = (outageHoursPerDay / 24) * dailyLoadKwh; // Approximation
+    const dailyOutageKwh = systemSize.backupEnergyWh !== undefined
+        ? systemSize.backupEnergyWh / 1000 // Energy actually used during outages
+        : (outageHoursPerDay / 24) * dailyLoadKwh; // Approximation for old saved results
     const annualOutageKwh = dailyOutageKwh * 365;
     const annualGridKwh_DieselScenario = annualLoadKwh - annualOutageKwh;
 
-    const dailyFuelLiters = constants.GEN_FUEL_CONSUMPTION_LPH * outageHoursPerDay;
+    const dailyFuelLiters = generator.fuelLph * outageHoursPerDay;
     const annualFuelCostStart = dailyFuelLiters * 365 * constants.FUEL_PRICE_PER_LITER;
     const annualGenMaintenance = outageHoursPerDay * 365 * constants.GEN_MAINTENANCE_COST_PER_HOUR;
 
@@ -278,6 +326,26 @@ export function calculateFinancials(systemSize, userInputs, constants) {
     const roiEntry = comparisonData.find(y => y.Solar < y.Diesel);
     const roiYears = roiEntry ? roiEntry.year : "7+";
 
+    // Payback in months (straight-line within the crossover year)
+    let paybackMonths = null;
+    for (let i = 1; i < comparisonData.length; i++) {
+        const prevGap = comparisonData[i - 1].Solar - comparisonData[i - 1].Diesel;
+        const gap = comparisonData[i].Solar - comparisonData[i].Diesel;
+        if (prevGap <= 0) { paybackMonths = 0; break; }
+        if (gap <= 0) {
+            paybackMonths = Math.round(((i - 1) + prevGap / (prevGap - gap)) * 12);
+            break;
+        }
+    }
+
+    // Savings: diesel path minus solar path
+    const year1Savings = comparisonData[1].DieselYearly - comparisonData[1].SolarYearly;
+    const monthlySavingsYear1 = Math.round(year1Savings / 12);
+    let npvSavings = -(totalCapexSolar - totalCapexDiesel);
+    for (let y = 1; y < comparisonData.length; y++) {
+        npvSavings += (comparisonData[y].DieselYearly - comparisonData[y].SolarYearly) / Math.pow(1 + constants.DISCOUNT_RATE, y);
+    }
+
     // --- REPORTING METRICS ---
     // 1. Operational Cost Snapshot (Year 3)
     // Year 3 is 2 years of inflation after Year 1 base
@@ -315,6 +383,10 @@ export function calculateFinancials(systemSize, userInputs, constants) {
         inverterCost: costInverter,
         installationCost: constants.COST_INSTALLATION_FLAT,
         roiYears,
+        paybackMonths,
+        monthlySavingsYear1,
+        npvSavings: Math.round(npvSavings),
+        generator,
         comparisonData,
         analysis: {
             year3TotalDiesel,

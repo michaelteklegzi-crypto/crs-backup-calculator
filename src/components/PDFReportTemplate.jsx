@@ -80,7 +80,7 @@ const PDFReportTemplate = ({ reportId, systemSize, financials, hourlyData, clien
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', borderTop: `1px solid ${colors.border}`, paddingTop: '16px' }}>
                         <div>
                             <div style={{ fontSize: '12px', color: colors.mutedText }}>Projected ROI Period</div>
-                            <div style={{ fontSize: '20px', fontWeight: 700, color: colors.primary }}>{financials.roiYears} Years</div>
+                            <div style={{ fontSize: '20px', fontWeight: 700, color: colors.primary }}>{financials.roiYears === 0 ? 'Immediate' : `${financials.roiYears} Years`}</div>
                         </div>
                         <div>
                             <div style={{ fontSize: '12px', color: colors.mutedText }}>Estimated Annual Utility Offset</div>
