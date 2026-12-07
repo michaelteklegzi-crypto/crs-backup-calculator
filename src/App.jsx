@@ -55,16 +55,45 @@ function App() {
     const { t, i18n } = useTranslation();
     const [step, setStep] = useState(0); // 0: Home, 1: Input, 2: Capture, 3: Results, 4: Site Visit
     const [userType, setUserType] = useState('residential'); // 'residential' | 'sme'
-    const [constants, setConstants] = useState(() => {
-        const saved = localStorage.getItem('crs_constants');
-        // Merge saved constants with defaults to ensure new keys are present
-        return saved ? { ...DEFAULT_CONSTANTS, ...JSON.parse(saved) } : DEFAULT_CONSTANTS;
-    });
+    // Pricing & engineering settings are shared by everyone and stored in Supabase
+    // (table app_settings, row id 'constants'). Defaults fill any missing keys.
+    const [constants, setConstants] = useState(DEFAULT_CONSTANTS);
 
-    // Persist constants to localStorage
     useEffect(() => {
-        localStorage.setItem('crs_constants', JSON.stringify(constants));
-    }, [constants]);
+        // Older versions kept admin edits only in that admin's browser (localStorage).
+        // Use them here until shared settings exist, so the admin can save them for everyone.
+        let legacy = null;
+        try { legacy = JSON.parse(localStorage.getItem('crs_constants') || 'null'); } catch (e) { legacy = null; }
+
+        const loadSettings = async () => {
+            const { data, error } = await supabase.from('app_settings').select('value').eq('id', 'constants').maybeSingle();
+            if (!error && data?.value) {
+                setConstants({ ...DEFAULT_CONSTANTS, ...data.value });
+                return;
+            }
+            if (error) console.warn('Could not load shared settings:', error.message);
+            if (legacy) setConstants({ ...DEFAULT_CONSTANTS, ...legacy });
+        };
+        loadSettings();
+    }, []);
+
+    // Called by the Admin panel. Saves for everyone, then updates this session.
+    const handleUpdateConstants = async (newConstants) => {
+        const merged = { ...DEFAULT_CONSTANTS, ...newConstants };
+        const { error } = await supabase.from('app_settings').upsert({
+            id: 'constants',
+            value: merged,
+            updated_at: new Date().toISOString(),
+            updated_by: currentUser?.contact || null
+        });
+        if (error) {
+            alert('Settings were NOT saved for other users: ' + error.message);
+            return false;
+        }
+        setConstants(merged);
+        try { localStorage.removeItem('crs_constants'); } catch (e) { /* ignore */ }
+        return true;
+    };
 
     const [appliances, setAppliances] = useState([]);
     const [outageHours, setOutageHours] = useState(4);
@@ -608,6 +637,7 @@ function App() {
                         <div style={{ position: 'fixed', top: 0, left: 0, width: '100%', height: '100%', zIndex: 2000 }}>
                             <LoanCalculator
                                 totalCapex={results.financials.capexSolar}
+                                monthlySavings={results.financials.monthlySavingsYear1}
                                 onClose={() => setShowLoanCalculator(false)}
                                 currentLead={currentLead}
                                 banks={banks}
@@ -731,7 +761,7 @@ function App() {
                     isOpen={isAdminOpen}
                     onClose={() => setIsAdminOpen(false)}
                     constants={constants}
-                    onUpdate={setConstants}
+                    onUpdate={handleUpdateConstants}
                     applianceCatalog={applianceCatalog}
                     fetchApplianceCatalog={fetchApplianceCatalog}
                     userRole={userRole}

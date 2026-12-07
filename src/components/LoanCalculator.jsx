@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { DollarSign, Calendar, Percent, CheckCircle, AlertCircle, Building2 } from 'lucide-react';
 import { supabase } from '../utils/supabaseClient';
 
-const LoanCalculator = ({ totalCapex, onClose, currentLead, banks }) => {
+const LoanCalculator = ({ totalCapex, monthlySavings = 0, onClose, currentLead, banks }) => {
     const [downPaymentPercent, setDownPaymentPercent] = useState(20);
     const [loanTermYears, setLoanTermYears] = useState(3);
     const [interestRate, setInterestRate] = useState(16.5); // Default fall back
@@ -241,6 +241,33 @@ const LoanCalculator = ({ totalCapex, onClose, currentLead, banks }) => {
                             </div>
                             <div style={{ fontSize: '0.85rem', color: '#64748b', marginTop: '0.25rem' }}>per month for {loanTermYears * 12} months</div>
                         </div>
+
+                        {monthlySavings > 0 && (() => {
+                            const net = monthlySavings - monthlyPayment;
+                            const positive = net >= 0;
+                            return (
+                                <div style={{ marginBottom: '2rem', padding: '1rem', borderRadius: '0.75rem', background: positive ? 'rgba(34, 197, 94, 0.1)' : 'rgba(234, 179, 8, 0.1)', border: `1px solid ${positive ? 'rgba(34, 197, 94, 0.3)' : 'rgba(234, 179, 8, 0.3)'}` }}>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
+                                        <span style={{ color: '#cbd5e1' }}>Estimated monthly savings (fuel, maintenance &amp; grid)</span>
+                                        <span style={{ color: 'white', fontWeight: 600 }}>{formatCurrency(monthlySavings)}</span>
+                                    </div>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
+                                        <span style={{ color: '#cbd5e1' }}>Monthly loan payment</span>
+                                        <span style={{ color: 'white', fontWeight: 600 }}>− {formatCurrency(monthlyPayment)}</span>
+                                    </div>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', paddingTop: '0.5rem', borderTop: '1px solid rgba(255,255,255,0.1)' }}>
+                                        <span style={{ color: 'white', fontWeight: 600 }}>Net monthly cash flow</span>
+                                        <span style={{ color: positive ? '#22c55e' : '#eab308', fontWeight: 700 }}>{positive ? '+' : '−'} {formatCurrency(Math.abs(net))}</span>
+                                    </div>
+                                    <div style={{ fontSize: '0.8rem', color: '#94a3b8', marginTop: '0.5rem' }}>
+                                        {positive
+                                            ? 'Savings cover the loan payment from the first month.'
+                                            : `Savings cover ${Math.round((monthlySavings / monthlyPayment) * 100)}% of the payment. A longer term or larger down payment closes the gap.`}
+                                        {' '}Compared with running a diesel generator for the same outages. Year-1 estimate.
+                                    </div>
+                                </div>
+                            );
+                        })()}
 
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
                             <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: '0.75rem', borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
