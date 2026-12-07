@@ -223,7 +223,7 @@ function App() {
     // and the same role is enforced by the database's row-level security.
     const applySession = (session) => {
         const user = session?.user;
-        const role = user?.app_metadata?.role;
+        const role = String(user?.app_metadata?.role ?? '').trim().toLowerCase();
         if (user && (role === 'admin' || role === 'field')) {
             setUserRole(role);
             setCurrentUser({

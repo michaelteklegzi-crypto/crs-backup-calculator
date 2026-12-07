@@ -16,7 +16,7 @@
 
 create or replace function public.crs_role() returns text
 language sql stable as $$
-  select coalesce(auth.jwt() -> 'app_metadata' ->> 'role', '')
+  select lower(trim(coalesce(auth.jwt() -> 'app_metadata' ->> 'role', '')))
 $$;
 
 create or replace function public.crs_is_staff() returns boolean
