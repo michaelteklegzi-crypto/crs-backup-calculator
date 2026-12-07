@@ -10,7 +10,10 @@
  * via AllRatesToday if combanketh.et is down.
  */
 
-const CBE_API = 'https://combanketh.et/cbeapi/daily-exchange-rates/?_limit=1&_sort=Date%3ADESC';
+const CBE_APIS = [
+    'https://combanketh.et/cbeapi/daily-exchange-rates/?_limit=1&_sort=Date%3ADESC',
+    'https://www.combanketh.et/cbeapi/daily-exchange-rates/?_limit=1&_sort=Date%3ADESC'
+];
 const CBE_PAGE = 'https://combanketh.et/exchange-rates';
 const TIMEOUT_MS = 9000;
 
@@ -24,6 +27,11 @@ async function getJson(url, headers = {}) {
         });
         if (!r.ok) throw new Error(`HTTP ${r.status} from ${new URL(url).host}`);
         return await r.json();
+    } catch (e) {
+        // Node's "fetch failed" hides the real reason (DNS, TLS certificate, timeout...) in e.cause
+        const cause = e.cause ? ` (${e.cause.code || ''} ${e.cause.message || ''})`.replace(/\s+\)/, ')') : '';
+        const reason = e.name === 'AbortError' ? `timed out after ${TIMEOUT_MS / 1000}s` : `${e.message}${cause}`;
+        throw new Error(`${new URL(url).host}: ${reason}`);
     } finally {
         clearTimeout(timer);
     }
@@ -70,7 +78,12 @@ function pick(row, patterns) {
 }
 
 async function fromCbe() {
-    const data = await getJson(CBE_API);
+    let data = null;
+    const failures = [];
+    for (const url of CBE_APIS) {
+        try { data = await getJson(url); break; } catch (e) { failures.push(e.message); }
+    }
+    if (!data) throw new Error(failures.join(' | '));
     const row = findUsdRow(data);
     if (!row) throw new Error('USD row not found in CBE response');
     // Prefer the transactional (transfer) rate; fall back to the cash rate.
