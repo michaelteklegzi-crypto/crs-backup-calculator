@@ -84,10 +84,9 @@ const LoanCalculator = ({ totalCapex, onClose, currentLead, banks }) => {
                 created_at: new Date().toISOString()
             };
 
-            const { data, error: sbError } = await supabase
+            const { error: sbError } = await supabase
                 .from('loan_applications')
-                .insert([payload])
-                .select();
+                .insert([payload]);
 
             if (sbError) throw sbError;
 
@@ -95,8 +94,7 @@ const LoanCalculator = ({ totalCapex, onClose, currentLead, banks }) => {
 
         } catch (err) {
             console.error("Loan Application Error:", err);
-            // Fallback: Proceed even if DB fails
-            setIsApplied(true);
+            alert("Sorry, we couldn't submit your application. Please check your connection and try again.");
         } finally {
             setIsLoading(false);
         }

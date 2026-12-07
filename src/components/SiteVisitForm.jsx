@@ -61,10 +61,9 @@ const SiteVisitForm = ({ onSubmit, onCancel, systemSize, currentLead, userType }
                 created_at: new Date().toISOString()
             };
 
-            const { data, error: sbError } = await supabase
+            const { error: sbError } = await supabase
                 .from('site_visits')
-                .insert([payload])
-                .select();
+                .insert([payload]);
 
             if (sbError) throw sbError;
 
@@ -72,8 +71,7 @@ const SiteVisitForm = ({ onSubmit, onCancel, systemSize, currentLead, userType }
 
         } catch (err) {
             console.error('Site Visit Submission Error:', err);
-            // Fallback: Proceed for UI demo purposes even if DB fails
-            onSubmit(formData);
+            alert("Sorry, we couldn't submit your request. Please check your connection and try again.");
         } finally {
             setIsLoading(false);
         }

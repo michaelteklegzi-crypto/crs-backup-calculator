@@ -38,7 +38,7 @@ const DESCRIPTIONS = {
     INFLATION_RATE: "Fuel inflation rate (decimal)."
 };
 
-const AdminPanel = ({ constants, onUpdate, isOpen, onClose, applianceCatalog, fetchApplianceCatalog, userRole, currentUser, onPushToCalculator }) => {
+const AdminPanel = ({ constants, onUpdate, isOpen, onClose, applianceCatalog, fetchApplianceCatalog, userRole, currentUser, onSignOut, onPushToCalculator }) => {
     const [activeTab, setActiveTab] = useState(userRole === 'field' ? 'field_audits' : 'leads'); // 'params' | 'leads' | 'banks' | 'costs' | 'appliances' | 'field_audits'
     const [localConstants, setLocalConstants] = useState(constants);
     const [leads, setLeads] = useState([]);
@@ -503,9 +503,19 @@ https://crs-worldwide.com
                     <h2 style={{ fontSize: '1.25rem', fontWeight: 600, color: 'white', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
                         <Settings size={20} /> Admin Dashboard
                     </h2>
-                    <button onClick={onClose} className="btn-icon-only" style={{ color: '#94a3b8' }}>
-                        <X size={24} />
-                    </button>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+                        {currentUser && (
+                            <span style={{ color: '#94a3b8', fontSize: '0.85rem' }}>{currentUser.name} ({userRole})</span>
+                        )}
+                        {onSignOut && (
+                            <button onClick={onSignOut} className="btn-secondary" style={{ padding: '0.4rem 0.9rem', fontSize: '0.85rem' }}>
+                                Sign out
+                            </button>
+                        )}
+                        <button onClick={onClose} className="btn-icon-only" style={{ color: '#94a3b8' }}>
+                            <X size={24} />
+                        </button>
+                    </div>
                 </div>
 
                 {/* Tabs */}
