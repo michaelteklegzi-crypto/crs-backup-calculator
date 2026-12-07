@@ -1,44 +1,59 @@
 import { supabase } from './supabaseClient';
 
-// Constants for fallback
-const FALLBACK_EXCHANGE_RATE = 126.00; // Safe default if API fails
-
 /**
- * Fetches the latest USD to ETB exchange rate.
- * Tries external API first, falls back to database or hardcoded value.
+ * Gets the USD -> ETB selling rate from the Commercial Bank of Ethiopia website
+ * (through our server route /api/exchange-rate) and logs it in `exchange_rates`.
+ * If the bank can't be reached, falls back to the last rate saved in the database
+ * and marks it as not live.
+ *
+ * Returns { rate, rateBuy, source, sourceUrl, rateDate, fetchedAt, live }
  */
 export async function fetchExchangeRate() {
     try {
-        // Try free API first (CBE scraping is blocked by CORS in browser)
-        const response = await fetch('https://api.exchangerate-api.com/v4/latest/USD');
-        const data = await response.json();
-        const rate = data.rates.ETB;
-
-        if (rate) {
-            // Log successful fetch
-            await supabase.from('exchange_rates').insert([{
-                rate_buy: rate * 0.95, // Simulated spread
-                rate_sell: rate,
-                source: 'ExchangeRate-API',
-                status: 'success'
-            }]);
-            return rate;
+        const response = await fetch('/api/exchange-rate', { headers: { Accept: 'application/json' } });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data.rate_sell) {
+            throw new Error(data.error ? `${data.error} (${(data.details || []).join('; ')})` : `HTTP ${response.status}`);
         }
-        throw new Error('API returned no ETB rate');
+        const { error: logError } = await supabase.from('exchange_rates').insert([{
+            rate_buy: data.rate_buy,
+            rate_sell: data.rate_sell,
+            source: data.source,
+            fetched_at: data.fetched_at,
+            status: 'success'
+        }]);
+        if (logError) console.warn('Could not log exchange rate:', logError.message);
+        return {
+            rate: Number(data.rate_sell),
+            rateBuy: Number(data.rate_buy),
+            source: data.source,
+            sourceUrl: data.source_url,
+            rateDate: data.rate_date,
+            fetchedAt: data.fetched_at,
+            live: true
+        };
     } catch (error) {
-        console.warn('Exchange Rate Fetch Failed:', error);
-
-        // Fallback: Get last known rate from DB
-        const { data, error: dbError } = await supabase
+        console.warn('Bank exchange rate fetch failed:', error);
+        const { data } = await supabase
             .from('exchange_rates')
-            .select('rate_sell')
+            .select('*')
+            .eq('status', 'success')
             .order('fetched_at', { ascending: false })
             .limit(1)
-            .single();
-
-        if (data) return data.rate_sell;
-
-        return FALLBACK_EXCHANGE_RATE;
+            .maybeSingle();
+        if (data) {
+            return {
+                rate: Number(data.rate_sell),
+                rateBuy: Number(data.rate_buy),
+                source: `${data.source || 'Saved rate'} (last saved, bank not reachable)`,
+                sourceUrl: null,
+                rateDate: null,
+                fetchedAt: data.fetched_at,
+                live: false,
+                error: error.message
+            };
+        }
+        throw new Error('Could not get the exchange rate from the bank, and no saved rate exists. ' + error.message);
     }
 }
 
@@ -73,8 +88,9 @@ export function calculateLandedCost(equipment, exchangeRate) {
  * 4. Updates System Parameters (in memory/DB)
  */
 export async function runCostEngine(hedgePercent = 0) {
-    // 1. Get Rate
-    const baseRate = await fetchExchangeRate();
+    // 1. Get Rate (directly from the bank)
+    const rateInfo = await fetchExchangeRate();
+    const baseRate = rateInfo.rate;
 
     // 2. Apply Hedge
     // Users can set a buffer (e.g. 15%) to account for volatility between quote and purchase
@@ -121,6 +137,7 @@ export async function runCostEngine(hedgePercent = 0) {
 
     return {
         exchangeRate: baseRate,
+        rateInfo,
         effectiveRate,
         costs: results
     };
