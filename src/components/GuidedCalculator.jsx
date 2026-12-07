@@ -149,7 +149,19 @@ const GuidedCalculator = ({ userType, appliances, setAppliances, outageHours, se
         setAppliances(prev => prev.filter(a => a.id !== id));
     };
 
+    // Which preset (if any) the current load list came from. Derived from the list itself,
+    // so it survives going back from the results page.
+    const [lastPreset, setLastPreset] = useState(null);
+    const sameLoads = (preset) => {
+        const a = appliances.map(x => `${x.name}|${x.quantity}`).sort().join(',');
+        const b = preset.loads.map(x => `${x.name}|${x.quantity ?? 1}`).sort().join(',');
+        return a === b;
+    };
+    const activePreset = PRESETS[userType].find(sameLoads) || null;
+    const modifiedPreset = !activePreset && lastPreset && appliances.length > 0 ? lastPreset : null;
+
     const applyPreset = (preset) => {
+        setLastPreset(preset);
         setAppliances(preset.loads.map(l => ({ ...l, id: Math.random() })));
     };
 
@@ -208,20 +220,37 @@ const GuidedCalculator = ({ userType, appliances, setAppliances, outageHours, se
 
                             {/* Presets */}
                             <div className="preset-row" style={{ display: 'flex', gap: '1rem', marginBottom: '2rem', overflowX: 'auto', paddingBottom: '0.5rem' }}>
-                                {PRESETS[userType].map((preset, i) => (
-                                    <button
-                                        key={i}
-                                        onClick={() => applyPreset(preset)}
-                                        style={{
-                                            padding: '0.75rem 1.25rem', borderRadius: '2rem', border: '1px solid var(--color-border-glass)',
-                                            background: 'rgba(255,255,255,0.03)', color: 'var(--color-text-muted)', fontSize: '0.85rem', whiteSpace: 'nowrap'
-                                        }}
-                                        className="hover:bg-white/5 hover:text-white hover:border-white/20 transition-all"
-                                    >
-                                        + {preset.label}
-                                    </button>
-                                ))}
+                                {PRESETS[userType].map((preset, i) => {
+                                    const selected = activePreset?.label === preset.label;
+                                    const modified = modifiedPreset?.label === preset.label;
+                                    return (
+                                        <button
+                                            key={i}
+                                            onClick={() => applyPreset(preset)}
+                                            aria-pressed={selected}
+                                            style={{
+                                                padding: '0.75rem 1.25rem', borderRadius: '2rem',
+                                                border: selected ? '2px solid var(--color-primary)' : modified ? '1px dashed var(--color-primary)' : '1px solid var(--color-border-glass)',
+                                                background: selected ? 'rgba(211, 47, 47, 0.18)' : 'rgba(255,255,255,0.03)',
+                                                color: selected || modified ? 'white' : 'var(--color-text-muted)',
+                                                fontWeight: selected ? 600 : 400,
+                                                fontSize: '0.85rem', whiteSpace: 'nowrap',
+                                                display: 'inline-flex', alignItems: 'center', gap: '0.4rem'
+                                            }}
+                                            className="hover:bg-white/5 hover:text-white hover:border-white/20 transition-all"
+                                        >
+                                            {selected ? <Check size={14} /> : '+'} {preset.label}
+                                        </button>
+                                    );
+                                })}
                             </div>
+                            {(activePreset || modifiedPreset) && (
+                                <div style={{ marginTop: '-1.25rem', marginBottom: '1.5rem', fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>
+                                    {activePreset
+                                        ? <>Profile loaded: <strong style={{ color: 'white' }}>{activePreset.label}</strong> ({appliances.length} appliances, highlighted below). Add or remove items to adjust.</>
+                                        : <>Based on <strong style={{ color: 'white' }}>{modifiedPreset.label}</strong>, with your changes ({appliances.length} appliances).</>}
+                                </div>
+                            )}
 
                             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '1.5rem' }}>
                                 {dynamicCategories.map(cat => (
@@ -363,7 +392,14 @@ const GuidedCalculator = ({ userType, appliances, setAppliances, outageHours, se
                             </div>
 
                             <div style={{ background: 'rgba(255,255,255,0.02)', borderRadius: '1rem', border: '1px solid var(--color-border-glass)', overflow: 'hidden' }}>
-                                <div style={{ padding: '1rem', background: 'rgba(255,255,255,0.03)', borderBottom: '1px solid var(--color-border-glass)', color: 'var(--color-text-muted)', fontSize: '0.9rem', fontWeight: 600 }}>Selected Appliances</div>
+                                <div style={{ padding: '1rem', background: 'rgba(255,255,255,0.03)', borderBottom: '1px solid var(--color-border-glass)', color: 'var(--color-text-muted)', fontSize: '0.9rem', fontWeight: 600 }}>
+                                    Selected Appliances
+                                    {(activePreset || modifiedPreset) && (
+                                        <span style={{ fontWeight: 400, marginLeft: '0.5rem' }}>
+                                            · {activePreset ? activePreset.label : `${modifiedPreset.label} (modified)`}
+                                        </span>
+                                    )}
+                                </div>
                                 <div style={{ maxHeight: '300px', overflowY: 'auto' }}>
                                     {appliances.length === 0 ? (
                                         <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--color-text-muted)' }}>No appliances selected.</div>
