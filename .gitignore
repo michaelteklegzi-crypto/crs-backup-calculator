@@ -122,3 +122,7 @@ Thumbs.db
 
 # User specific configuration
 settings.json
+
+# Local env files (keys go in Vercel > Settings > Environment Variables)
+.env.local
+.env.*.local

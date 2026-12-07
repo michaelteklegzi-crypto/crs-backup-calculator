@@ -405,7 +405,13 @@ const FieldAuditModule = ({ role, currentUser, onPushToCalculator }) => {
         const confColor = confidence.rating === 'HIGH' ? '#22c55e' : confidence.rating === 'MEDIUM' ? '#f59e0b' : '#ef4444';
 
         const handlePush = () => {
-            onPushToCalculator({ peakKw: loads.designLoad, batteryKwh: sizing.battery.rawKwh });
+            onPushToCalculator({
+                peakKw: loads.measuredPeak || loads.designLoad,
+                batteryKwh: sizing.battery.rawKwh,
+                equipment: formData.equipment,
+                backupHours: analysis.assumptions?.backupHours,
+                phaseType: analysis.assumptions?.phaseType || formData.phase_type
+            });
         };
 
         const loadCard = (label, value, accent) => (

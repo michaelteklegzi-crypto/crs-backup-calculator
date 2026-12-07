@@ -114,17 +114,8 @@ export async function runCostEngine(hedgePercent = 0) {
         'inverter_3ph_15kw': 'COST_UNIT_INVERTER_3PH'
     };
 
-    // Helper to calculate cost for a single item
-    const calcCost = (item, rate) => {
-        const importEtb = item.import_usd * rate;
-        const shippingEtb = item.shipping_usd * rate;
-        const dutyEtb = importEtb * (item.customs_duty_percent / 100);
-        const baseLandedCost = importEtb + shippingEtb + dutyEtb + item.inland_transport_etb + (item.port_handling_etb || 0);
-        return Math.round(baseLandedCost * (1 + (item.margin_percent / 100)));
-    };
-
     for (const item of equipmentList) {
-        const finalCost = calcCost(item, effectiveRate);
+        const finalCost = calculateLandedCost(item, effectiveRate);
         const paramKey = equipmentMap[item.equipment_type];
 
         if (paramKey) {

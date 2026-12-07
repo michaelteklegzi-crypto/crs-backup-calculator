@@ -51,10 +51,19 @@ class ErrorBoundary extends React.Component {
     }
 }
 
+// The customer's last design is kept in this browser so they can come back to it
+const DESIGN_KEY = 'crs_last_design';
+const loadSavedDesign = () => {
+    try { return JSON.parse(localStorage.getItem(DESIGN_KEY) || 'null'); } catch (e) { return null; }
+};
+const STEP_HASH = { 0: '', 1: '#/design', 3: '#/results' };
+const stepFromHash = () => (window.location.hash === '#/results' ? 3 : window.location.hash === '#/design' ? 1 : 0);
+
 function App() {
+    const savedDesign = React.useRef(loadSavedDesign()).current;
     const { t, i18n } = useTranslation();
-    const [step, setStep] = useState(0); // 0: Home, 1: Input, 2: Capture, 3: Results, 4: Site Visit
-    const [userType, setUserType] = useState('residential'); // 'residential' | 'sme'
+    const [step, setStepState] = useState(0); // 0: Home, 1: Input, 3: Results
+    const [userType, setUserType] = useState(savedDesign?.userType || 'residential'); // 'residential' | 'sme'
     // Pricing & engineering settings are shared by everyone and stored in Supabase
     // (table app_settings, row id 'constants'). Defaults fill any missing keys.
     const [constants, setConstants] = useState(DEFAULT_CONSTANTS);
@@ -95,11 +104,15 @@ function App() {
         return true;
     };
 
-    const [appliances, setAppliances] = useState([]);
-    const [outageHours, setOutageHours] = useState(4);
-    const [phase, setPhase] = useState('unknown'); // '1-phase' | '3-phase' | 'unknown'
-    const [systemType, setSystemType] = useState('solar'); // 'solar' | 'battery_only'
-    const [site, setSite] = useState(null); // chosen installation site with its sun data
+    const [appliances, setAppliances] = useState(Array.isArray(savedDesign?.appliances) ? savedDesign.appliances : []);
+    const keepSavedAppliances = React.useRef(Array.isArray(savedDesign?.appliances) && savedDesign.appliances.length > 0);
+    const [outageHours, setOutageHours] = useState(savedDesign?.outageHours ?? 4);
+    const [phase, setPhase] = useState(savedDesign?.phase || 'unknown'); // '1-phase' | '3-phase' | 'unknown'
+    const [systemType, setSystemType] = useState(savedDesign?.systemType || 'solar'); // 'solar' | 'battery_only'
+    const [outageDaysPerWeek, setOutageDaysPerWeek] = useState(savedDesign?.outageDaysPerWeek ?? 7);
+    const [outageStartHour, setOutageStartHour] = useState(savedDesign?.outageStartHour ?? 18);
+    const [measuredPeakW, setMeasuredPeakW] = useState(null); // from a field audit
+    const [site, setSite] = useState(savedDesign?.site || null); // chosen installation site with its sun data
     const [results, setResults] = useState(null);
     const [warnings, setWarnings] = useState([]);
 
@@ -118,8 +131,9 @@ function App() {
     const [showManual, setShowManual] = useState(false);
     const [showAbout, setShowAbout] = useState(false);
 
-    // Initialize appliances based on type when type changes
+    // Initialize appliances based on type when type changes (but keep a restored design the first time)
     useEffect(() => {
+        if (keepSavedAppliances.current) { keepSavedAppliances.current = false; return; }
         if (userType === 'residential') {
             setAppliances([
                 { id: 1, name: 'LED Bulbs (Pack)', watts: 50, quantity: 1, hours: 4, dutyCycle: 1 },
@@ -137,6 +151,30 @@ function App() {
             ]);
         }
     }, [userType]);
+
+    // Remember the design in this browser
+    useEffect(() => {
+        try {
+            localStorage.setItem(DESIGN_KEY, JSON.stringify({ userType, appliances, outageHours, outageDaysPerWeek, outageStartHour, phase, systemType, site, savedAt: new Date().toISOString() }));
+        } catch (e) { /* storage full or blocked: not critical */ }
+    }, [userType, appliances, outageHours, outageDaysPerWeek, outageStartHour, phase, systemType, site]);
+
+    // Steps are mirrored in the address (#/design, #/results) so the browser Back button works
+    const setStep = React.useCallback((next) => {
+        setStepState(next);
+        const hash = STEP_HASH[next] ?? '';
+        if (window.location.hash !== hash) {
+            window.history.pushState({ step: next }, '', hash || window.location.pathname + window.location.search);
+        }
+        window.scrollTo(0, 0);
+    }, []);
+    useEffect(() => {
+        const onPop = () => setStepState(stepFromHash());
+        window.addEventListener('popstate', onPop);
+        // Opening a #/results link without results in memory: start at the design step
+        if (window.location.hash) setStepState(stepFromHash() === 3 ? 1 : stepFromHash());
+        return () => window.removeEventListener('popstate', onPop);
+    }, []);
 
     // Fetch Banks & Appliances
     const [applianceCatalog, setApplianceCatalog] = useState([]);
@@ -159,37 +197,50 @@ function App() {
     }, []);
 
     // Calculation Handler
-    const handleCalculate = () => {
+    // Runs the engine. `override` lets the results page try another outage duration (packages).
+    const handleCalculate = (override = {}) => {
         try {
-            const size = calculateSystemSize(appliances, outageHours, phase, constants, { systemType, site: systemType === 'solar' ? site : null });
-            const money = calculateFinancials(size, { outageHoursPerDay: outageHours }, constants);
-            // Pass userType and appliances to determine specific load profile (e.g. coffee shop)
-            const hourlyResult = calculateHourlyEnergy(size, size.totalDailyEnergyWh, userType, appliances, constants);
-            const optim = checkOptimality(size, outageHours, constants);
-
-            if (!size || !money || !hourlyResult || !hourlyResult.data) {
-                console.error("Calculation returned incomplete data", { size, money, hourlyResult });
-                return;
+            const hours = override.outageHours ?? outageHours;
+            const options = { systemType, site: systemType === 'solar' ? site : null, measuredPeakW };
+            const size = calculateSystemSize(appliances, hours, phase, constants, options);
+            const money = calculateFinancials(size, { outageHoursPerDay: hours, outageDaysPerWeek, userType }, constants);
+            const hourlyResult = calculateHourlyEnergy(size, size.totalDailyEnergyWh, userType, appliances, constants, { outageStartHour, outageHours: hours });
+            const optim = checkOptimality(size, hours, constants);
+            if (hourlyResult.summary?.unservedWh > 0) {
+                optim.unshift({ type: 'warning', message: `In the 24-hour check, about ${(hourlyResult.summary.unservedWh / 1000).toFixed(1)} kWh of load is not covered during the outage. Add a battery module or reduce outage loads.` });
             }
+            if (override.outageHours !== undefined) setOutageHours(hours);
 
+            const issuedAt = new Date();
+            const validUntil = new Date(issuedAt.getTime() + (constants.QUOTE_VALID_DAYS || 14) * 86400000);
             setResults({
                 systemSize: size,
                 financials: money,
                 comparisonData: money.comparisonData,
                 hourlyData: hourlyResult.data,
                 hourlyNote: hourlyResult.note,
+                hourlySummary: hourlyResult.summary,
                 config: {
                     appliances: appliances.map(a => ({ name: a.name, watts: a.watts, hours: a.hours, quantity: a.quantity, dutyCycle: a.dutyCycle ?? 1, surgeFactor: a.surgeFactor, backup: a.backup })),
-                    outageHours,
+                    outageHours: hours,
+                    outageDaysPerWeek,
+                    outageStartHour,
                     phase,
                     userType,
                     systemType,
-                    site: systemType === 'solar' ? site : null
+                    site: systemType === 'solar' ? site : null,
+                    measuredPeakW
+                },
+                // Everything needed to reproduce this quote later, even if prices change
+                quote: {
+                    number: `CRS-${issuedAt.toISOString().slice(2, 10).replace(/-/g, '')}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
+                    issuedAt: issuedAt.toISOString(),
+                    validUntil: validUntil.toISOString(),
+                    settings: constants
                 }
             });
             setWarnings(optim);
-            // setShowLeadCapture(true); // REMOVED: No longer gatekeeping results
-            setStep(3); // Go directly to Results
+            setStep(3);
         } catch (err) {
             console.error("Calculation Error:", err);
             alert("An error occurred during calculation. Please check your appliance inputs and try again.");
@@ -322,13 +373,26 @@ function App() {
         setCurrentUser(null);
     };
     
+    // A field audit pre-fills the calculator: audited equipment becomes the load list,
+    // the measured peak is enforced, and the audit's backup hours and phase are used.
     const handlePushToCalculator = (data) => {
-        // Here we handle data pushed from the field audit module
-        // We set the step to GuidedCalculator (step 1)
-        // and ideally pre-fill some state. For now, just alert or navigate.
-        alert(`Received from Field Audit:\nPeak: ${data.peakKw.toFixed(2)} kW\nBattery: ${data.batteryKwh.toFixed(2)} kWh`);
-        setStep(1);
+        const equipment = (data.equipment || []).filter(eq => Number(eq.power_watts) > 0 && Number(eq.quantity) > 0);
+        if (equipment.length > 0) {
+            setAppliances(equipment.map((eq, i) => ({
+                id: Date.now() + i,
+                name: eq.equipment_type || eq.category || `Audited load ${i + 1}`,
+                watts: Number(eq.power_watts),
+                quantity: Number(eq.quantity),
+                hours: Number(eq.operating_hours) || 8,
+                dutyCycle: 1,
+                isCustom: true
+            })));
+        }
+        if (data.backupHours) setOutageHours(Number(data.backupHours));
+        if (data.phaseType) setPhase(/three/i.test(data.phaseType) ? '3-phase' : '1-phase');
+        setMeasuredPeakW(data.peakKw > 0 ? Math.round(data.peakKw * 1000) : null);
         setIsAdminOpen(false);
+        setStep(1);
     };
 
 
@@ -566,7 +630,7 @@ function App() {
                     )}
 
                     {/* STEP 1: CALCULATOR */}
-                    {step === 1 && (
+                    {(step === 1 || (step === 3 && !results)) && (
                         <div style={{ width: '100%' }}>
                             <GuidedCalculator
                                 userType={userType}
@@ -578,12 +642,16 @@ function App() {
                                 setPhase={setPhase}
                                 systemType={systemType}
                                 setSystemType={setSystemType}
+                                outageDaysPerWeek={outageDaysPerWeek}
+                                setOutageDaysPerWeek={setOutageDaysPerWeek}
+                                outageStartHour={outageStartHour}
+                                setOutageStartHour={setOutageStartHour}
                                 site={site}
                                 setSite={setSite}
                                 defaultPsh={constants.PEAK_SUN_HOURS}
                                 applianceCatalog={applianceCatalog}
                                 isLoadingCatalog={isLoadingCatalog}
-                                onCalculate={handleCalculate}
+                                onCalculate={() => handleCalculate()}
                                 onBack={() => setStep(0)}
                             />
                         </div>
@@ -608,6 +676,10 @@ function App() {
                                     comparisonData={results.comparisonData}
                                     hourlyData={results.hourlyData}
                                     hourlyNote={results.hourlyNote}
+                                    hourlySummary={results.hourlySummary}
+                                    quote={results.quote}
+                                    outageDaysPerWeek={outageDaysPerWeek}
+                                    onSelectPackage={(hours) => handleCalculate({ outageHours: hours })}
                                     onOpenAdvisory={handleOpenAdvisory}
                                     onFinance={() => setShowLoanCalculator(true)}
                                     userType={userType}
@@ -627,6 +699,7 @@ function App() {
                         mode={advisoryMode}
                         userType={userType}
                         results={results}
+                        onLeadCreated={setCurrentLead}
                     />
 
                     {/* SITE VISIT FORM MODAL */}
@@ -637,6 +710,7 @@ function App() {
                                 onCancel={() => setShowSiteVisit(false)}
                                 systemSize={results ? results.systemSize : null}
                                 currentLead={currentLead}
+                                onLeadCreated={setCurrentLead}
                                 userType={userType}
                             />
                         </div>
@@ -647,6 +721,8 @@ function App() {
                         <div style={{ position: 'fixed', top: 0, left: 0, width: '100%', height: '100%', zIndex: 2000 }}>
                             <LoanCalculator
                                 totalCapex={results.financials.capexSolar}
+                                onLeadCreated={setCurrentLead}
+                                userType={userType}
                                 monthlySavings={results.financials.monthlySavingsYear1}
                                 onClose={() => setShowLoanCalculator(false)}
                                 currentLead={currentLead}

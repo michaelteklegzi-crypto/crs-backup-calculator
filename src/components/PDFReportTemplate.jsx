@@ -5,7 +5,7 @@ import {
 } from 'recharts';
 import { ShieldCheck, Zap, Battery, Sun, DollarSign, Activity, CheckCircle, Info, AlertTriangle } from 'lucide-react';
 
-const PDFReportTemplate = ({ reportId, systemSize, financials, hourlyData, clientName = "Valued Client", userType, outageHours }) => {
+const PDFReportTemplate = ({ reportId, systemSize, financials, hourlyData, clientName = "Valued Client", userType, outageHours, quote, config }) => {
     
     // Safety check
     if (!systemSize || !financials) return <div id={reportId}>Invalid Configuration</div>;
@@ -60,7 +60,9 @@ const PDFReportTemplate = ({ reportId, systemSize, financials, hourlyData, clien
                 <div style={{ textAlign: 'right' }}>
                     <div style={{ fontSize: '14px', color: colors.mutedText, marginBottom: '4px' }}>Prepared For:</div>
                     <div style={{ fontSize: '18px', fontWeight: 700, color: colors.slateText }}>{clientName}</div>
-                    <div style={{ fontSize: '14px', color: colors.mutedText, marginTop: '4px' }}>{todayDate}</div>
+                    <div style={{ fontSize: '14px', color: colors.mutedText, marginTop: '4px' }}>{quote?.issuedAt ? new Date(quote.issuedAt).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }) : todayDate}</div>
+                    {quote?.number && <div style={{ fontSize: '12px', color: colors.mutedText, marginTop: '4px' }}>Quote {quote.number}</div>}
+                    {quote?.validUntil && <div style={{ fontSize: '12px', color: colors.mutedText }}>Valid until {new Date(quote.validUntil).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}</div>}
                 </div>
             </div>
 
@@ -298,6 +300,13 @@ const PDFReportTemplate = ({ reportId, systemSize, financials, hourlyData, clien
             {/* ─── FOOTER DISCLAIMER ────────────────────────────────────── */}
             <div style={{ position: 'absolute', bottom: '40px', left: '40px', right: '40px', paddingTop: '16px', borderTop: `2px solid ${colors.border}` }}>
                 <div style={{ fontSize: '11px', color: colors.mutedText, lineHeight: 1.7, marginBottom: '16px', background: colors.bgBox, padding: '14px 16px', borderRadius: '8px', border: `1px solid ${colors.border}` }}>
+                    <strong style={{ color: colors.slateText }}>Design basis:</strong>{' '}
+                    {systemSize?.systemType === 'battery_only' ? 'Battery-only system charged from the grid' : `Solar + battery; ${systemSize?.site?.name || 'Ethiopian average'} at ${systemSize?.site?.designPsh ?? systemSize?.site?.annualPsh ?? 5.5} sun h/day (NASA POWER)`}
+                    {`; ${outageHours} h outages${config?.outageDaysPerWeek ? `, ${config.outageDaysPerWeek} days/week` : ''}`}
+                    {systemSize?.pvEfficiency ? `; PV system efficiency ${Math.round(systemSize.pvEfficiency * 100)}%` : ''}
+                    {quote?.settings ? `; battery sized at ${Math.round((quote.settings.BATTERY_EOL_CAPACITY ?? 0.8) * 100)}% end-of-life capacity, DoD ${Math.round((quote.settings.DEPTH_OF_DISCHARGE ?? 0.9) * 100)}%; diesel ${quote.settings.FUEL_PRICE_PER_LITER} ETB/L; grid ${quote.settings.GRID_PRICE_PER_KWH} ETB/kWh` : ''}.
+                    {quote?.validUntil ? ` Prices depend on the exchange rate and are valid until ${new Date(quote.validUntil).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}.` : ''}
+                    <br /><br />
                     <strong style={{ color: colors.slateText }}>Disclaimer:</strong> System performance projections are based on modeled load assumptions, 
                     irradiation estimates, inverter efficiency factors, and simulated operating conditions. Actual field performance may vary depending 
                     on weather patterns, real-time load behavior, equipment configuration, installation quality, and operational practices. 

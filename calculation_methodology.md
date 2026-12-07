@@ -24,7 +24,10 @@ and HOMER's generator fuel curve. Every number below is an Admin setting; defaul
 |---|---|
 | System type | **Solar + Battery** (panels, battery, inverter) or **Battery only** (battery + inverter charged from the grid, used when the grid fails) |
 | Site | Any place in the world, chosen by search or "use my location". Monthly sun hours and daytime high temperature come from NASA POWER long-term averages (`/api/solar-resource`). No site → Ethiopian average 5.5 sun h/day and 23 °C |
-| Outage duration | Hours per day the backup must cover. Only affects the battery |
+| Outage duration | Hours per outage the backup must cover. Sizes the battery |
+| Outage days per week | How often outages happen (1–7). Scales fuel, maintenance and grid-charging costs; not the battery |
+| Outage start hour | Where the outage sits on the 24-hour check (default 18:00) |
+| Measured peak | From a field audit: overrides the estimated peak when higher |
 | Phase | Single (5 kW inverter units) or three phase (10 kW units) |
 
 ## 1. Load and coincidence
@@ -81,17 +84,27 @@ outage energy ÷ 0.90 charge efficiency ÷ charger power (battery kWh × 0.5, ca
 
 ## 6. Lifetime cost (15 years)
 
+Only solar the home can use saves money. The share used (self-consumption) comes from the 24-hour check:
+solar used directly or stored ÷ solar produced. Surplus that spills or exports is not counted.
+
 Each year, both paths pay grid energy (inflating 12%/yr) and maintenance:
 
 - **Diesel path:** grid outside outages + fuel (inflating 15%/yr) + generator maintenance per running hour
 - **CRS path:** grid not covered by solar, with panels losing 0.5%/yr, + maintenance + **one battery replacement in year 12**. Battery-only systems buy their outage energy from the grid, plus 10% charging losses
 
-Results: payback in months, year-1 monthly savings, 5-year and 15-year totals, and NPV of savings at a 15% discount rate.
+Results: payback in months, year-1 monthly savings, 5-year and 15-year totals, NPV of savings at a 15% discount rate,
+and IRR on the extra up-front cost (shown only when the CRS system costs more than the generator up front).
+The results page also compares three packages: half, the chosen, and 1.5× the backup hours.
+Each quote gets a number, a validity date (14 days, as prices follow the exchange rate) and a snapshot of all settings used.
 
-## 7. 24-hour chart
+## 7. 24-hour check
 
 Solar follows a bell curve centred on 13:00, scaled so the day's total = kWp × site sun hours × PV efficiency.
-The battery starts at 50% and never discharges below the depth-of-discharge floor (10%).
+A warm-up day runs first so the battery's state of charge is realistic. The grid is off during the outage window
+(shaded on the chart); load the battery cannot carry is reported as "not covered".
+Outside outages the battery only cycles down to a backup reserve (what the outage needs), and is topped up from the grid
+if solar falls short, as hybrid inverters do. Battery-only systems refill fully from the grid. The battery never goes below
+the depth-of-discharge floor.
 
 ## Data sources
 

@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { DollarSign, Calendar, Percent, CheckCircle, AlertCircle, Building2 } from 'lucide-react';
 import { supabase } from '../utils/supabaseClient';
 
-const LoanCalculator = ({ totalCapex, monthlySavings = 0, onClose, currentLead, banks }) => {
+const LoanCalculator = ({ totalCapex, monthlySavings = 0, onClose, currentLead, banks, onLeadCreated, userType }) => {
     const [downPaymentPercent, setDownPaymentPercent] = useState(20);
     const [loanTermYears, setLoanTermYears] = useState(3);
     const [interestRate, setInterestRate] = useState(16.5); // Default fall back
@@ -13,6 +13,9 @@ const LoanCalculator = ({ totalCapex, monthlySavings = 0, onClose, currentLead, 
     const [totalPayment, setTotalPayment] = useState(0);
     const [isApplied, setIsApplied] = useState(false);
     const [isLoading, setIsLoading] = useState(false);
+    // Contact details, asked only when we don't already know the customer
+    const [applicantName, setApplicantName] = useState('');
+    const [applicantPhone, setApplicantPhone] = useState('');
 
     // Set initial bank
     useEffect(() => {
@@ -66,14 +69,29 @@ const LoanCalculator = ({ totalCapex, monthlySavings = 0, onClose, currentLead, 
 
     const handleApply = async (e) => {
         e.preventDefault();
+        if (!currentLead && (!applicantName.trim() || applicantPhone.trim().length < 7)) {
+            alert('Please enter your name and phone number so the bank and CRS can contact you.');
+            return;
+        }
         setIsLoading(true);
 
         try {
+            // Every application belongs to a customer record (lead)
+            let lead = currentLead;
+            if (!lead) {
+                const leadId = crypto.randomUUID();
+                const { error: leadError } = await supabase.from('leads').insert([{
+                    id: leadId, name: applicantName.trim(), phone: applicantPhone.trim(), source: userType || 'residential', status: 'new'
+                }]);
+                if (leadError) throw leadError;
+                lead = { id: leadId, name: applicantName.trim(), phone: applicantPhone.trim() };
+                if (onLeadCreated) onLeadCreated(lead);
+            }
             // 3. Insert into Supabase
             const loanAmount = totalCapex - (totalCapex * (downPaymentPercent / 100));
 
             const payload = {
-                lead_id: currentLead?.id,
+                lead_id: lead.id,
                 loan_amount: loanAmount,
                 down_payment: totalCapex * (downPaymentPercent / 100),
                 term_years: loanTermYears,
@@ -286,6 +304,12 @@ const LoanCalculator = ({ totalCapex, monthlySavings = 0, onClose, currentLead, 
                     </div>
 
                     <div style={{ marginTop: '2rem', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                        {!currentLead && (
+                            <div style={{ display: 'grid', gap: '0.75rem' }}>
+                                <input className="input-field" placeholder="Your full name" value={applicantName} onChange={e => setApplicantName(e.target.value)} aria-label="Full name" />
+                                <input className="input-field" placeholder="Phone, e.g. +251 911 000 000" inputMode="tel" value={applicantPhone} onChange={e => setApplicantPhone(e.target.value)} aria-label="Phone number" />
+                            </div>
+                        )}
                         <button
                             onClick={handleApply}
                             className="btn-primary"

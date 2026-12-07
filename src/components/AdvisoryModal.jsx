@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { X, FileText, CheckCircle, MessageSquare, ShieldCheck, Mail, MapPin, Phone, Building, Calendar, Lock } from 'lucide-react';
 import { supabase } from '../utils/supabaseClient';
 
-const AdvisoryModal = ({ isOpen, onClose, mode = 'report', userType, results }) => {
+const AdvisoryModal = ({ isOpen, onClose, mode = 'report', userType, results, onLeadCreated }) => {
     const [step, setStep] = useState('form'); // 'form' | 'success'
     const [isLoading, setIsLoading] = useState(false);
     const [formData, setFormData] = useState({
@@ -45,6 +45,8 @@ const AdvisoryModal = ({ isOpen, onClose, mode = 'report', userType, results }) 
                 }]);
 
             if (leadError) throw leadError;
+            // Later loan applications and site visits are linked to this lead
+            if (onLeadCreated) onLeadCreated({ id: leadId, name: formData.name, email: formData.email, phone: formData.phone || null });
 
             // Second, if we have active results (which we do if mode='report'), save the proposal
             if (results) {

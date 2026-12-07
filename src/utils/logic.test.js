@@ -302,3 +302,49 @@ describe('settings migration', () => {
         expect(migrateSettings({ SETTINGS_VERSION: 2, BATTERY_RESERVE_PERCENT: 5 }).BATTERY_RESERVE_PERCENT).toBe(5);
     });
 });
+
+describe('outage window, outage frequency, self-consumption, IRR', () => {
+    it('covers the evening outage with no unserved energy', () => {
+        for (const systemType of [SYSTEM_TYPES.SOLAR, SYSTEM_TYPES.BATTERY_ONLY]) {
+            const s = calculateSystemSize(VILLA, 4, '1-phase', C, { systemType });
+            const { data, summary } = calculateHourlyEnergy(s, s.totalDailyEnergyWh, 'residential', VILLA, C, { outageStartHour: 18, outageHours: 4 });
+            expect(data.filter(h => h.gridOff).map(h => h.hour)).toEqual(['18:00', '19:00', '20:00', '21:00']);
+            expect(summary.unservedWh).toBe(0);
+        }
+    });
+
+    it('flags unserved energy when the battery is too small', () => {
+        const s = calculateSystemSize(VILLA, 4, '1-phase', C);
+        const tiny = { ...s, recommended: { ...s.recommended, batteryKwh: 1 } };
+        const { summary } = calculateHourlyEnergy(tiny, s.totalDailyEnergyWh * 4, 'residential', VILLA, C, { outageStartHour: 18, outageHours: 6 });
+        expect(summary.unservedWh).toBeGreaterThan(0);
+    });
+
+    it('fewer outage days per week means less fuel saved', () => {
+        const s = calculateSystemSize(VILLA, 4, '1-phase', C);
+        const daily = calculateFinancials(s, { outageHoursPerDay: 4, outageDaysPerWeek: 7 }, C);
+        const twice = calculateFinancials(s, { outageHoursPerDay: 4, outageDaysPerWeek: 2 }, C);
+        expect(twice.monthlySavingsYear1).toBeLessThan(daily.monthlySavingsYear1);
+        expect(twice.outageDaysPerWeek).toBe(2);
+    });
+
+    it('counts only solar the home can use', () => {
+        const s = calculateSystemSize(APARTMENT, 4, '1-phase', C); // 3 kWp minimum array, small load
+        const f = calculateFinancials(s, { outageHoursPerDay: 4 }, C);
+        expect(f.analysis.selfConsumption).toBeLessThan(1);
+        expect(f.analysis.annualSolarUsedKwh).toBeLessThan(f.analysis.annualSolarKwh);
+    });
+
+    it('IRR is null when CRS is cheaper up front, a rate otherwise', async () => {
+        const { internalRateOfReturn } = await import('./logic');
+        expect(internalRateOfReturn([100, 10, 10])).toBeNull();
+        expect(internalRateOfReturn([-1000, 1100])).toBeCloseTo(0.10, 3);
+    });
+
+    it('uses a measured peak from a field audit when it is higher', () => {
+        const est = calculateSystemSize(VILLA, 4, '1-phase', C);
+        const measured = calculateSystemSize(VILLA, 4, '1-phase', C, { measuredPeakW: 6000 });
+        expect(measured.peakPowerW).toBe(6000);
+        expect(measured.recommended.inverterKw).toBeGreaterThan(est.recommended.inverterKw);
+    });
+});

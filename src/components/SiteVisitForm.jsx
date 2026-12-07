@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { MapPin, User, Calendar, Phone, CheckCircle, Clipboard, AlertCircle, Building } from 'lucide-react';
 import { supabase } from '../utils/supabaseClient';
 
-const SiteVisitForm = ({ onSubmit, onCancel, systemSize, currentLead, userType }) => {
+const SiteVisitForm = ({ onSubmit, onCancel, systemSize, currentLead, userType, onLeadCreated }) => {
     const [formData, setFormData] = useState({
         subcity: '',
         woreda: '',
@@ -52,8 +52,19 @@ const SiteVisitForm = ({ onSubmit, onCancel, systemSize, currentLead, userType }
                 addressString = `Building: ${formData.buildingName}, Office: ${formData.officeNo}, ` + addressString;
             }
 
+            // Every site visit belongs to a customer record (lead)
+            let leadId = currentLead?.id;
+            if (!leadId) {
+                leadId = crypto.randomUUID();
+                const { error: leadError } = await supabase.from('leads').insert([{
+                    id: leadId, name: formData.contactPerson, phone: formData.phone, source: userType || 'residential', status: 'new'
+                }]);
+                if (leadError) throw leadError;
+                if (onLeadCreated) onLeadCreated({ id: leadId, name: formData.contactPerson, phone: formData.phone });
+            }
+
             const payload = {
-                lead_id: currentLead?.id, // key might be uuid
+                lead_id: leadId,
                 address: addressString,
                 preferred_date: formData.visitDatePreference || null,
                 notes: `Contact: ${formData.contactPerson}, Phone: ${formData.phone}, Phase: ${formData.phaseType}, Wiring Check: ${formData.needsWiringCheck}`,
