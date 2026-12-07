@@ -12,7 +12,7 @@ import SiteVisitForm from './components/SiteVisitForm';
 import EnergyFlow from './components/EnergyFlow';
 import LoanCalculator from './components/LoanCalculator';
 import LanguageSwitcher from './components/LanguageSwitcher';
-import { calculateSystemSize, calculateFinancials, calculateHourlyEnergy, checkOptimality, DEFAULT_CONSTANTS } from './utils/logic';
+import { calculateSystemSize, calculateFinancials, calculateHourlyEnergy, checkOptimality, DEFAULT_CONSTANTS, migrateSettings } from './utils/logic';
 import { supabase } from './utils/supabaseClient';
 
 // Simple Error Boundary Component
@@ -68,11 +68,11 @@ function App() {
         const loadSettings = async () => {
             const { data, error } = await supabase.from('app_settings').select('value').eq('id', 'constants').maybeSingle();
             if (!error && data?.value) {
-                setConstants({ ...DEFAULT_CONSTANTS, ...data.value });
+                setConstants({ ...DEFAULT_CONSTANTS, ...migrateSettings(data.value) });
                 return;
             }
             if (error) console.warn('Could not load shared settings:', error.message);
-            if (legacy) setConstants({ ...DEFAULT_CONSTANTS, ...legacy });
+            if (legacy) setConstants({ ...DEFAULT_CONSTANTS, ...migrateSettings(legacy) });
         };
         loadSettings();
     }, []);
@@ -98,6 +98,8 @@ function App() {
     const [appliances, setAppliances] = useState([]);
     const [outageHours, setOutageHours] = useState(4);
     const [phase, setPhase] = useState('unknown'); // '1-phase' | '3-phase' | 'unknown'
+    const [systemType, setSystemType] = useState('solar'); // 'solar' | 'battery_only'
+    const [site, setSite] = useState(null); // chosen installation site with its sun data
     const [results, setResults] = useState(null);
     const [warnings, setWarnings] = useState([]);
 
@@ -159,7 +161,7 @@ function App() {
     // Calculation Handler
     const handleCalculate = () => {
         try {
-            const size = calculateSystemSize(appliances, outageHours, phase, constants);
+            const size = calculateSystemSize(appliances, outageHours, phase, constants, { systemType, site: systemType === 'solar' ? site : null });
             const money = calculateFinancials(size, { outageHoursPerDay: outageHours }, constants);
             // Pass userType and appliances to determine specific load profile (e.g. coffee shop)
             const hourlyResult = calculateHourlyEnergy(size, size.totalDailyEnergyWh, userType, appliances, constants);
@@ -180,7 +182,9 @@ function App() {
                     appliances: appliances.map(a => ({ name: a.name, watts: a.watts, hours: a.hours, quantity: a.quantity, dutyCycle: a.dutyCycle ?? 1, surgeFactor: a.surgeFactor, backup: a.backup })),
                     outageHours,
                     phase,
-                    userType
+                    userType,
+                    systemType,
+                    site: systemType === 'solar' ? site : null
                 }
             });
             setWarnings(optim);
@@ -572,6 +576,11 @@ function App() {
                                 setOutageHours={setOutageHours}
                                 phase={phase}
                                 setPhase={setPhase}
+                                systemType={systemType}
+                                setSystemType={setSystemType}
+                                site={site}
+                                setSite={setSite}
+                                defaultPsh={constants.PEAK_SUN_HOURS}
                                 applianceCatalog={applianceCatalog}
                                 isLoadingCatalog={isLoadingCatalog}
                                 onCalculate={handleCalculate}

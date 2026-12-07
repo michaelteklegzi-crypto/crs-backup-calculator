@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import SiteLocationPicker from './SiteLocationPicker';
 import {
     Zap, Home, Briefcase, Server, Monitor, Wifi,
     ArrowRight, ArrowLeft, Check, Plus, Trash2,
@@ -91,7 +92,7 @@ const STEPS = [
     { id: 3, label: 'Review' }
 ];
 
-const GuidedCalculator = ({ userType, appliances, setAppliances, outageHours, setOutageHours, phase, setPhase, applianceCatalog, isLoadingCatalog, onCalculate, onBack }) => {
+const GuidedCalculator = ({ userType, appliances, setAppliances, outageHours, setOutageHours, phase, setPhase, systemType = 'solar', setSystemType, site, setSite, defaultPsh, applianceCatalog, isLoadingCatalog, onCalculate, onBack }) => {
     const [currentStep, setCurrentStep] = useState(1);
     const [activeCategory, setActiveCategory] = useState(null);
 
@@ -119,7 +120,8 @@ const GuidedCalculator = ({ userType, appliances, setAppliances, outageHours, se
                 name: app.name,
                 watts: Number(app.watts),
                 hours: Number(app.hours),
-                dutyCycle: Number(app.duty_cycle || 1)
+                dutyCycle: Number(app.duty_cycle || 1),
+                ...(Number(app.surge_factor) > 0 ? { surgeFactor: Number(app.surge_factor) } : {})
             });
         });
         
@@ -350,6 +352,38 @@ const GuidedCalculator = ({ userType, appliances, setAppliances, outageHours, se
                             <p style={{ color: 'var(--color-text-muted)', marginBottom: '2rem' }}>
                                 Verify your load profile and connection type.
                             </p>
+
+                            {/* System type */}
+                            <div style={{ marginBottom: '2rem' }}>
+                                <h3 style={{ fontSize: '1.1rem', color: 'white', marginBottom: '1rem' }}>System Type</h3>
+                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+                                    {[
+                                        { id: 'solar', label: 'Solar + Battery', desc: 'Panels charge the battery and cut your daily grid bill.' },
+                                        { id: 'battery_only', label: 'Battery only (grid-charged)', desc: 'No panels. The grid charges the battery; it powers you when the grid fails.' }
+                                    ].map(opt => (
+                                        <button
+                                            key={opt.id}
+                                            onClick={() => setSystemType && setSystemType(opt.id)}
+                                            aria-pressed={systemType === opt.id}
+                                            style={{
+                                                padding: '1rem', borderRadius: '0.75rem', textAlign: 'left',
+                                                border: systemType === opt.id ? '2px solid var(--color-accent-electric-blue)' : '1px solid var(--color-border-glass)',
+                                                background: systemType === opt.id ? 'rgba(59, 130, 246, 0.1)' : 'rgba(255,255,255,0.02)',
+                                                color: systemType === opt.id ? 'white' : 'var(--color-text-muted)'
+                                            }}
+                                        >
+                                            <div style={{ fontWeight: 600, marginBottom: '0.25rem' }}>{opt.label}</div>
+                                            <div style={{ fontSize: '0.8rem' }}>{opt.desc}</div>
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+
+                            {systemType === 'solar' && (
+                                <div style={{ marginBottom: '2rem' }}>
+                                    <SiteLocationPicker value={site} onChange={setSite} defaultPsh={defaultPsh} />
+                                </div>
+                            )}
 
                             {/* Phase Selection */}
                             <div style={{ marginBottom: '2rem' }}>

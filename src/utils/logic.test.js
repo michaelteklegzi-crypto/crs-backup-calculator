@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import {
+    SYSTEM_TYPES,
+    pvSystemEfficiency,
+    resolveSite,
     calculateSystemSize,
     calculateFinancials,
     calculateHourlyEnergy,
@@ -31,8 +34,11 @@ const APARTMENT = [
 
 describe('helpers', () => {
     it('detects motor loads for surge', () => {
-        expect(getSurgeFactor({ name: 'Water Pump' })).toBe(3);
-        expect(getSurgeFactor({ name: 'Refrigerator (Large)' })).toBe(3);
+        expect(getSurgeFactor({ name: 'Water Pump' })).toBe(5);
+        expect(getSurgeFactor({ name: 'Refrigerator (Large)' })).toBe(5);
+        expect(getSurgeFactor({ name: 'Washing Machine' })).toBe(3);
+        expect(getSurgeFactor({ name: 'Electric Kettle' })).toBe(1);
+        expect(getSurgeFactor({ name: 'Borehole pump', surge_factor: 6 })).toBe(6);
         expect(getSurgeFactor({ name: 'LED Bulbs' })).toBe(1);
         expect(getSurgeFactor({ name: 'LED Bulbs', surgeFactor: 2 })).toBe(2);
     });
@@ -55,13 +61,13 @@ describe('calculateSystemSize', () => {
         const s = calculateSystemSize(VILLA, 4, '1-phase', C);
         // LED 400 + router 60 + fridge 240 + TV 1200 + pump 750 + kettle 1000
         expect(s.backupEnergyWh).toBe(3650);
-        // 3.65 / (0.9 * 0.93) * 1.1 = 4.8 kWh -> one 5 kWh module (old logic gave 15 kWh)
-        expect(s.requirements.batteryKwh).toBeCloseTo(4.8, 1);
-        expect(s.recommended.batteryKwh).toBe(5);
+        // 3.65 / (0.9 DoD * 0.93 inverter * 0.80 end-of-life) = 5.45 kWh -> two 5 kWh modules
+        expect(s.requirements.batteryKwh).toBeCloseTo(5.45, 2);
+        expect(s.recommended.batteryKwh).toBe(10);
     });
 
     it('battery grows with outage duration', () => {
-        const short = calculateSystemSize(VILLA, 4, '1-phase', C).recommended.batteryKwh;
+        const short = calculateSystemSize(VILLA, 1, '1-phase', C).recommended.batteryKwh;
         const long = calculateSystemSize(VILLA, 12, '1-phase', C).recommended.batteryKwh;
         expect(long).toBeGreaterThan(short);
     });
@@ -79,13 +85,13 @@ describe('calculateSystemSize', () => {
     it('inverter covers motor start-up surge', () => {
         const pumpOnly = [load('Borehole Pump', 2200, 1, 2)];
         const s = calculateSystemSize(pumpOnly, 4, '1-phase', C);
-        // continuous 2.2 * 1.25 = 2.75 kW, surge 6.6 / 2 = 3.3 kW -> 5 kW
-        expect(s.requirements.inverterKw).toBeCloseTo(3.3, 2);
-        expect(s.recommended.inverterKw).toBe(5);
+        // continuous 2.2 * 1.25 = 2.75 kW, surge (2.2 * 5) / 2 = 5.5 kW -> two 5 kW units
+        expect(s.requirements.inverterKw).toBeCloseTo(5.5, 2);
+        expect(s.recommended.inverterKw).toBe(10);
 
-        const bigPump = [load('Borehole Pump', 4000, 1, 2)];
-        // surge 12 / 2 = 6 kW -> two 5 kW units
-        expect(calculateSystemSize(bigPump, 4, '1-phase', C).recommended.inverterKw).toBe(10);
+        const smallPump = [load('Borehole Pump', 1500, 1, 2)];
+        // surge (1.5 * 5) / 2 = 3.75 kW -> one 5 kW unit
+        expect(calculateSystemSize(smallPump, 4, '1-phase', C).recommended.inverterKw).toBe(5);
     });
 
     it('rounds 3-phase inverters to the 3-phase unit size', () => {
@@ -135,7 +141,7 @@ describe('calculateFinancials', () => {
         const s = calculateSystemSize(VILLA, 4, '1-phase', C);
         const f = calculateFinancials(s, { outageHoursPerDay: 4 }, C);
         expect(f.capexSolar).toBe(f.panelCost + f.batteryCost + f.inverterCost + f.installationCost);
-        expect(f.comparisonData).toHaveLength(8);
+        expect(f.comparisonData).toHaveLength(C.ANALYSIS_YEARS + 1);
     });
 });
 
@@ -187,5 +193,112 @@ describe('generator comparison', () => {
         expect(f.paybackMonths).toBeLessThanOrEqual(84);
         expect(f.monthlySavingsYear1).toBe(Math.round((f.comparisonData[1].DieselYearly - f.comparisonData[1].SolarYearly) / 12));
         expect(typeof f.npvSavings).toBe('number');
+    });
+});
+
+describe('site location', () => {
+    const SUNNY = { name: 'Dire Dawa', annualPsh: 6.2, monthlyPsh: [6.3, 6.6, 6.7, 6.6, 6.5, 6.3, 5.6, 5.7, 6.1, 6.3, 6.3, 6.1], tMax: 34 };
+    const CLOUDY = { name: 'Rainy town', annualPsh: 4.5, monthlyPsh: [5.5, 5.6, 5.4, 5.0, 4.6, 3.9, 3.2, 3.3, 3.9, 4.5, 5.0, 5.4], tMax: 22 };
+
+    it('falls back to the Ethiopian default when no site is chosen', () => {
+        const site = resolveSite(null, C);
+        expect(site.isDefault).toBe(true);
+        expect(site.annualPsh).toBe(C.PEAK_SUN_HOURS);
+    });
+
+    it('finds the worst month from monthly data', () => {
+        const site = resolveSite(CLOUDY, C);
+        expect(site.worstPsh).toBe(3.2);
+        expect(site.worstMonth).toBe(6); // July
+    });
+
+    it('heat lowers PV efficiency', () => {
+        expect(pvSystemEfficiency(C, 34)).toBeLessThan(pvSystemEfficiency(C, 22));
+        // Addis-like site lands close to the old flat 0.85
+        expect(pvSystemEfficiency(C, 23)).toBeGreaterThan(0.80);
+        expect(pvSystemEfficiency(C, 23)).toBeLessThan(0.86);
+    });
+
+    it('a cloudier site needs a bigger array for the same load', () => {
+        const big = [load('Office AC', 1500, 2, 8), load('Lighting', 400, 1, 10), load('Computers', 200, 5, 8)];
+        const sunny = calculateSystemSize(big, 4, '1-phase', C, { site: SUNNY });
+        const cloudy = calculateSystemSize(big, 4, '1-phase', C, { site: CLOUDY });
+        expect(cloudy.recommended.pvKw).toBeGreaterThan(sunny.recommended.pvKw);
+    });
+
+    it('can size the array for the cloudiest month', () => {
+        const big = [load('Office AC', 1500, 2, 8), load('Lighting', 400, 1, 10), load('Computers', 200, 5, 8)];
+        const annual = calculateSystemSize(big, 4, '1-phase', C, { site: CLOUDY });
+        const worst = calculateSystemSize(big, 4, '1-phase', { ...C, PV_SIZE_TO_WORST_MONTH: 1 }, { site: CLOUDY });
+        expect(worst.recommended.pvKw).toBeGreaterThan(annual.recommended.pvKw);
+        expect(worst.site.designPsh).toBe(3.2);
+    });
+});
+
+describe('battery-only (grid-charged) system', () => {
+    const opts = { systemType: SYSTEM_TYPES.BATTERY_ONLY };
+
+    it('has no solar panels but the same battery and inverter', () => {
+        const solar = calculateSystemSize(VILLA, 4, '1-phase', C);
+        const bo = calculateSystemSize(VILLA, 4, '1-phase', C, opts);
+        expect(bo.recommended.pvKw).toBe(0);
+        expect(bo.recommended.units.panels).toBe(0);
+        expect(bo.recommended.batteryKwh).toBe(solar.recommended.batteryKwh);
+        expect(bo.recommended.inverterKw).toBe(solar.recommended.inverterKw);
+    });
+
+    it('costs less up front, pays for grid charging, still beats diesel', () => {
+        const s = calculateSystemSize(VILLA, 4, '1-phase', C, opts);
+        const f = calculateFinancials(s, { outageHoursPerDay: 4 }, C);
+        expect(f.panelCost).toBe(0);
+        expect(f.installationCost).toBe(C.COST_INSTALLATION_BATTERY_ONLY);
+        expect(f.analysis.solarFraction).toBe(0);
+        expect(f.analysis.annualBillSavings).toBeLessThan(0); // pays a little more grid than the diesel path
+        expect(f.monthlySavingsYear1).toBeGreaterThan(0); // but saves on fuel
+    });
+
+    it('simulation shows no solar and reports grid recharge time', () => {
+        const s = calculateSystemSize(VILLA, 4, '1-phase', C, opts);
+        const { data, note } = calculateHourlyEnergy(s, s.totalDailyEnergyWh, 'residential', VILLA, C);
+        expect(data.every(h => h.solar === 0)).toBe(true);
+        expect(note).toMatch(/Battery-only/);
+        const w = checkOptimality(s, 4, C);
+        expect(w.some(x => /Recharges from the grid/.test(x.message))).toBe(true);
+    });
+});
+
+describe('lifetime finance', () => {
+    it('replaces the battery once and counts it in the CRS path', () => {
+        const s = calculateSystemSize(VILLA, 4, '1-phase', C);
+        const f = calculateFinancials(s, { outageHoursPerDay: 4 }, C);
+        const swap = f.comparisonData.find(d => d.year === C.BATTERY_LIFE_YEARS);
+        expect(swap.batteryReplacement).toBe(f.batteryCost);
+        expect(f.comparisonData.filter(d => d.batteryReplacement > 0)).toHaveLength(1);
+    });
+
+    it('panel degradation raises grid use over time', () => {
+        const sized = calculateSystemSize([load('Office AC', 1500, 2, 8), load('Computers', 200, 5, 8)], 4, '1-phase', C);
+        // Same array on a cloudier site than it was sized for, so the grid tops up and the top-up grows as panels age
+        const s = { ...sized, site: { ...sized.site, annualPsh: 3 } };
+        const f = calculateFinancials(s, { outageHoursPerDay: 4 }, { ...C, GRID_INFLATION_RATE: 0, BATTERY_LIFE_YEARS: 99 });
+        expect(f.comparisonData[10].SolarYearly).toBeGreaterThan(f.comparisonData[1].SolarYearly);
+    });
+
+    it('simulated solar day matches kWp x sun hours x efficiency', () => {
+        const s = calculateSystemSize(VILLA, 4, '1-phase', C);
+        const { data } = calculateHourlyEnergy(s, s.totalDailyEnergyWh, 'residential', VILLA, C);
+        const total = data.reduce((a, h) => a + h.solar, 0);
+        expect(total / 1000).toBeCloseTo(s.recommended.pvKw * s.site.annualPsh * s.pvEfficiency, 0);
+    });
+});
+
+describe('settings migration', () => {
+    it('resets the old 10% reserve so ageing is not counted twice', async () => {
+        const { migrateSettings } = await import('./logic');
+        const m = migrateSettings({ BATTERY_RESERVE_PERCENT: 10, COST_UNIT_BATTERY: 200000 });
+        expect(m.BATTERY_RESERVE_PERCENT).toBe(0);
+        expect(m.COST_UNIT_BATTERY).toBe(200000);
+        expect(m.SETTINGS_VERSION).toBe(2);
+        expect(migrateSettings({ SETTINGS_VERSION: 2, BATTERY_RESERVE_PERCENT: 5 }).BATTERY_RESERVE_PERCENT).toBe(5);
     });
 });
