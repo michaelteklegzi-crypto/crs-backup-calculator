@@ -1,0 +1,13 @@
+{
+  "rewrites": [
+    { "source": "/", "has": [{ "type": "host", "value": "crs-worldwide.com" }], "destination": "/site/index.html" },
+    { "source": "/", "has": [{ "type": "host", "value": "www.crs-worldwide.com" }], "destination": "/site/index.html" },
+    { "source": "/", "destination": "/app.html" },
+    { "source": "/home", "destination": "/site/index.html" },
+    { "source": "/solutions", "destination": "/site/solutions.html" },
+    { "source": "/about", "destination": "/site/about.html" },
+    { "source": "/contact", "destination": "/site/about.html" },
+    { "source": "/calculator", "destination": "/app.html" },
+    { "source": "/calculator/:path*", "destination": "/app.html" }
+  ]
+}

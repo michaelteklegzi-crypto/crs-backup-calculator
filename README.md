@@ -40,3 +40,26 @@ npm run build
 | `ALLRATESTODAY_API_KEY` (optional) | Backup source for the CBE exchange rate |
 
 Staff accounts: create users in Supabase Authentication, then set `app_metadata.role` to `admin` or `field` (see `supabase/migrations/20261207_secure_rls.sql`).
+
+## Company website (crs-worldwide.com)
+
+The static company site lives in `public/site/` and is generated from `site-src/build.py`
+(edit the text there, then run `python3 site-src/build.py`). Styles and scripts are in
+`public/site/site.css` and `public/site/site.js`; no WordPress or plugins.
+
+Routing is in `vercel.json`:
+
+| Address | Shows |
+| --- | --- |
+| crs-worldwide.com/ | Company home page |
+| /solutions, /about (also /contact) | Company pages |
+| /calculator | The backup power calculator |
+| crs-backup-calculator.vercel.app/ | The calculator, as before |
+| /home on any address | Company home page (handy for previews) |
+
+The build publishes the calculator page as `dist/app.html` (see `vite.config.js`); set
+`KEEP_INDEX_HTML=1` to keep `index.html` for `vite preview`.
+
+The contact form saves a lead with `source = 'website'`, visible under Leads in the admin
+portal. Run `supabase/migrations/20261211_lead_message.sql` once so the message text is
+stored too.
