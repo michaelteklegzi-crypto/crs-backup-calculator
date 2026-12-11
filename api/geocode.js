@@ -34,7 +34,7 @@ export default async function handler(req, res) {
         const items = (Array.isArray(data) ? data : [data]).filter(d => d && d.lat && d.lon);
         res.setHeader('Cache-Control', 's-maxage=86400, stale-while-revalidate=604800');
         return res.status(200).json({
-            results: items.map(d => ({ name: label(d), lat: Number(d.lat), lon: Number(d.lon) })),
+            results: items.map(d => ({ name: label(d), lat: Number(d.lat), lon: Number(d.lon), countryCode: (d.address?.country_code || '').toLowerCase() || null })),
             attribution: 'Data (c) OpenStreetMap contributors'
         });
     } catch (e) {

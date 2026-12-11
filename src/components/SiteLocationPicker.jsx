@@ -10,7 +10,7 @@ const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'Ju
  *
  * value: { name, lat, lon, monthlyPsh[12], annualPsh, worstPsh, worstMonth, tMax } | null
  */
-const SiteLocationPicker = ({ value, onChange, defaultPsh = 5.5 }) => {
+const SiteLocationPicker = ({ value, onChange, defaultPsh = 5.5, showSun = true }) => {
     const [query, setQuery] = useState('');
     const [results, setResults] = useState([]);
     const [busy, setBusy] = useState('');
@@ -23,7 +23,7 @@ const SiteLocationPicker = ({ value, onChange, defaultPsh = 5.5 }) => {
             const r = await fetch(`/api/solar-resource?lat=${place.lat}&lon=${place.lon}`);
             const data = await r.json();
             if (!r.ok) throw new Error(data.details || data.error || `HTTP ${r.status}`);
-            onChange({ ...data, name: place.name, lat: place.lat, lon: place.lon });
+            onChange({ ...data, name: place.name, lat: place.lat, lon: place.lon, countryCode: place.countryCode || null });
             setResults([]);
             setQuery('');
         } catch (e) {
@@ -62,12 +62,13 @@ const SiteLocationPicker = ({ value, onChange, defaultPsh = 5.5 }) => {
             const lat = Number(pos.coords.latitude.toFixed(4));
             const lon = Number(pos.coords.longitude.toFixed(4));
             let name = `${lat}, ${lon}`;
+            let countryCode = null;
             try {
                 const r = await fetch(`/api/geocode?lat=${lat}&lon=${lon}`);
                 const data = await r.json();
-                if (r.ok && data.results?.[0]?.name) name = data.results[0].name;
+                if (r.ok && data.results?.[0]?.name) { name = data.results[0].name; countryCode = data.results[0].countryCode || null; }
             } catch (e) { /* keep coordinates as the name */ }
-            loadSun({ name, lat, lon });
+            loadSun({ name, lat, lon, countryCode });
         }, (err) => {
             setBusy('');
             setError(err.code === 1 ? 'Location permission was refused. Search for the place instead.' : 'Could not get your location. Search for the place instead.');
@@ -92,6 +93,7 @@ const SiteLocationPicker = ({ value, onChange, defaultPsh = 5.5 }) => {
                         </div>
                         <button onClick={() => onChange(null)} className="btn-icon-only" title="Clear location" aria-label="Clear location"><X size={16} /></button>
                     </div>
+                    {showSun && (<>
                     <div className="keep-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.75rem', margin: '1rem 0' }}>
                         <div>
                             <div style={{ fontSize: '1.4rem', fontWeight: 700, color: 'white' }}>{value.annualPsh.toFixed(1)} h</div>
@@ -122,11 +124,14 @@ const SiteLocationPicker = ({ value, onChange, defaultPsh = 5.5 }) => {
                             })}
                         </svg>
                     )}
-                    <div style={{ fontSize: '0.7rem', color: '#64748b', marginTop: '0.25rem' }}>Sun data: NASA POWER long-term averages. Places: © OpenStreetMap contributors.</div>
+                    </>)}
+                    <div style={{ fontSize: '0.7rem', color: '#64748b', marginTop: '0.25rem' }}>{showSun ? 'Sun data: NASA POWER long-term averages. ' : ''}Places: © OpenStreetMap contributors.</div>
                 </div>
             ) : (
                 <p style={{ color: 'var(--color-text-muted)', fontSize: '0.85rem', marginBottom: '1rem' }}>
-                    Pick the site so solar is sized for its real sunshine and heat. Until then the Ethiopian average ({defaultPsh} sun hours/day) is used.
+                    {showSun
+                        ? <>Pick the site so solar is sized for its real sunshine and heat, and quoted in the right currency. Until then the Ethiopian average ({defaultPsh} sun hours/day) and ETB are used.</>
+                        : <>Pick the site so the quote uses the right currency (ETB in Ethiopia, USD elsewhere).</>}
                 </p>
             )}
 

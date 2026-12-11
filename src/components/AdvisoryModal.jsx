@@ -85,7 +85,7 @@ const AdvisoryModal = ({ isOpen, onClose, mode = 'report', userType, results, on
                 background: 'linear-gradient(145deg, rgba(30, 41, 59, 0.9) 0%, rgba(15, 23, 42, 0.95) 100%)',
                 border: '1px solid var(--color-border-glass)',
                 boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5)',
-                padding: '0', overflow: 'hidden'
+                padding: '0', overflowX: 'hidden', overflowY: 'auto', maxHeight: '92vh'
             }}>
                 {/* Close Button */}
                 <button

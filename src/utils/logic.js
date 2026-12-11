@@ -63,8 +63,14 @@ export const DEFAULT_CONSTANTS = {
     GRID_PRICE_PER_KWH: 3,
     GRID_INFLATION_RATE: 0.12,
 
-    // ---- Financial risk ----
+    // ---- Financial risk & currency ----
     EXCHANGE_RATE_HEDGE_PERCENT: 15,
+    ETB_PER_USD: 165, // Fallback when the live CBE rate can't be fetched
+    // Outside Ethiopia quotes are in USD; local running costs are entered by the customer, pre-filled with these
+    INTL_FUEL_PRICE_USD_PER_LITER: 1.2,
+    INTL_GRID_PRICE_USD_PER_KWH: 0.15,
+    INTL_GRID_INFLATION_RATE: 0.05,
+    INTL_FUEL_INFLATION_RATE: 0.05,
 
     // ---- Diesel generator comparison ----
     GEN_AUTO_SIZE: 1, // 1 = scale the generator UP for larger loads, 0 = always the base generator
@@ -102,6 +108,48 @@ export function migrateSettings(saved) {
         out.SETTINGS_VERSION = 2;
     }
     return out;
+}
+
+// Settings that are amounts of money (stored in ETB)
+export const MONEY_KEYS = [
+    'COST_UNIT_PV_PANEL', 'COST_UNIT_BATTERY', 'COST_UNIT_INVERTER', 'COST_UNIT_INVERTER_3PH',
+    'COST_INSTALLATION_FLAT', 'COST_INSTALLATION_BATTERY_ONLY',
+    'MAINTENANCE_ANNUAL_SOLAR', 'MAINTENANCE_ANNUAL_BATTERY_ONLY',
+    'GEN_CAPEX', 'GEN_MAINTENANCE_COST_PER_HOUR', 'FUEL_PRICE_PER_LITER', 'GRID_PRICE_PER_KWH'
+];
+
+/** Ethiopian sites (or no site chosen) are quoted in ETB; everywhere else in USD. */
+export function currencyForSite(site) {
+    if (!site) return 'ETB';
+    const cc = (site.countryCode || '').toLowerCase();
+    if (cc) return cc === 'et' ? 'ETB' : 'USD';
+    return /ethiopia/i.test(site.name || '') ? 'ETB' : 'USD';
+}
+
+/**
+ * Returns settings in the quote currency. ETB: unchanged. USD: equipment, installation, maintenance and the
+ * generator are converted at the hedged CBE rate (the same rate the ETB prices were built with), and the
+ * customer's local diesel and electricity prices (USD) replace the Ethiopian ones, with international inflation.
+ */
+export function localizeConstants(constants, { currency = 'ETB', etbPerUsd, fuelPriceUsd, gridPriceUsd } = {}) {
+    const c = { ...DEFAULT_CONSTANTS, ...constants };
+    if (currency !== 'USD') return c;
+    const rate = (num(etbPerUsd, 0) > 0 ? num(etbPerUsd) : c.ETB_PER_USD) * (1 + num(c.EXCHANGE_RATE_HEDGE_PERCENT, 0) / 100);
+    const out = { ...c };
+    MONEY_KEYS.forEach(k => { out[k] = num(c[k]) / rate; });
+    out.FUEL_PRICE_PER_LITER = num(fuelPriceUsd, 0) > 0 ? num(fuelPriceUsd) : c.INTL_FUEL_PRICE_USD_PER_LITER;
+    out.GRID_PRICE_PER_KWH = num(gridPriceUsd, 0) > 0 ? num(gridPriceUsd) : c.INTL_GRID_PRICE_USD_PER_KWH;
+    out.GRID_INFLATION_RATE = c.INTL_GRID_INFLATION_RATE;
+    out.INFLATION_RATE = c.INTL_FUEL_INFLATION_RATE;
+    out.CURRENCY = 'USD';
+    out.CONVERSION_RATE_ETB_PER_USD = Number(rate.toFixed(2));
+    return out;
+}
+
+/** Money formatter for a currency: whole ETB, or USD with no cents. */
+export function formatMoney(value, currency = 'ETB') {
+    if (value === null || value === undefined || Number.isNaN(Number(value))) return '-';
+    return new Intl.NumberFormat(currency === 'USD' ? 'en-US' : 'en-ET', { style: 'currency', currency, maximumFractionDigits: 0 }).format(Number(value));
 }
 
 export const SYSTEM_TYPES = {
@@ -340,7 +388,7 @@ export function sizeGenerator(systemSize, outageHoursPerDay, constants = DEFAULT
 
     return {
         kva,
-        capex: Math.round(Math.max(c.GEN_CAPEX, c.GEN_CAPEX * scale)),
+        capex: Number(Math.max(c.GEN_CAPEX, c.GEN_CAPEX * scale).toFixed(2)),
         fuelLph: Number(fuelLph.toFixed(2)),
         avgLoadKw: Number(avgLoadKw.toFixed(2)),
         autoSized: true

@@ -5,7 +5,7 @@ import {
 } from 'recharts';
 import { ShieldCheck, Zap, Battery, Sun, DollarSign, Activity, CheckCircle, Info, AlertTriangle } from 'lucide-react';
 
-const PDFReportTemplate = ({ reportId, systemSize, financials, hourlyData, clientName = "Valued Client", userType, outageHours, quote, config }) => {
+const PDFReportTemplate = ({ reportId, systemSize, financials, hourlyData, clientName = "Valued Client", userType, outageHours, quote, config, currency }) => {
     
     // Safety check
     if (!systemSize || !financials) return <div id={reportId}>Invalid Configuration</div>;
@@ -13,8 +13,8 @@ const PDFReportTemplate = ({ reportId, systemSize, financials, hourlyData, clien
     const { batteryKwh, inverterKw, pvKw } = systemSize.recommended;
     const { capexSolar, capexDiesel, analysis } = financials;
 
-    const formatCurrency = (val) => new Intl.NumberFormat('en-ET', {
-        style: 'currency', currency: 'ETB', maximumFractionDigits: 0
+    const formatCurrency = (val) => new Intl.NumberFormat((currency || quote?.currency) === 'USD' ? 'en-US' : 'en-ET', {
+        style: 'currency', currency: currency || quote?.currency || 'ETB', maximumFractionDigits: 0
     }).format(val);
 
     const formatNumber = (val) => new Intl.NumberFormat('en-US').format(Number(val));
@@ -304,7 +304,7 @@ const PDFReportTemplate = ({ reportId, systemSize, financials, hourlyData, clien
                     {systemSize?.systemType === 'battery_only' ? 'Battery-only system charged from the grid' : `Solar + battery; ${systemSize?.site?.name || 'Ethiopian average'} at ${systemSize?.site?.designPsh ?? systemSize?.site?.annualPsh ?? 5.5} sun h/day (NASA POWER)`}
                     {`; ${outageHours} h outages${config?.outageDaysPerWeek ? `, ${config.outageDaysPerWeek} days/week` : ''}`}
                     {systemSize?.pvEfficiency ? `; PV system efficiency ${Math.round(systemSize.pvEfficiency * 100)}%` : ''}
-                    {quote?.settings ? `; battery sized at ${Math.round((quote.settings.BATTERY_EOL_CAPACITY ?? 0.8) * 100)}% end-of-life capacity, DoD ${Math.round((quote.settings.DEPTH_OF_DISCHARGE ?? 0.9) * 100)}%; diesel ${quote.settings.FUEL_PRICE_PER_LITER} ETB/L; grid ${quote.settings.GRID_PRICE_PER_KWH} ETB/kWh` : ''}.
+                    {quote?.settings ? `; battery sized at ${Math.round((quote.settings.BATTERY_EOL_CAPACITY ?? 0.8) * 100)}% end-of-life capacity, DoD ${Math.round((quote.settings.DEPTH_OF_DISCHARGE ?? 0.9) * 100)}%; diesel ${Number(quote.settings.FUEL_PRICE_PER_LITER).toFixed(2)} ${quote.currency || 'ETB'}/L; grid ${Number(quote.settings.GRID_PRICE_PER_KWH).toFixed(2)} ${quote.currency || 'ETB'}/kWh${quote.currency === 'USD' && quote.etbPerUsd ? `; equipment converted at ${quote.etbPerUsd} ETB/USD (CBE rate incl. hedge)` : ''}` : ''}.
                     {quote?.validUntil ? ` Prices depend on the exchange rate and are valid until ${new Date(quote.validUntil).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}.` : ''}
                     <br /><br />
                     <strong style={{ color: colors.slateText }}>Disclaimer:</strong> System performance projections are based on modeled load assumptions, 

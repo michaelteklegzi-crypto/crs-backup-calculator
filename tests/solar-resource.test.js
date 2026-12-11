@@ -41,9 +41,9 @@ describe('/api/solar-resource', () => {
 
 describe('/api/geocode', () => {
     it('labels search results', async () => {
-        vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ([{ lat: '11.59', lon: '37.39', name: 'Bahir Dar', address: { city: 'Bahir Dar', state: 'Amhara', country: 'Ethiopia' } }]) })));
+        vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ([{ lat: '11.59', lon: '37.39', name: 'Bahir Dar', address: { city: 'Bahir Dar', state: 'Amhara', country: 'Ethiopia', country_code: 'et' } }]) })));
         const r = res(); await geocode({ query: { q: 'Bahir Dar' } }, r);
-        expect(r.body.results[0]).toEqual({ name: 'Bahir Dar, Amhara, Ethiopia', lat: 11.59, lon: 37.39 });
+        expect(r.body.results[0]).toEqual({ name: 'Bahir Dar, Amhara, Ethiopia', lat: 11.59, lon: 37.39, countryCode: 'et' });
     });
     it('reverse-geocodes a point', async () => {
         vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ lat: '9.03', lon: '38.74', address: { city: 'Addis Ababa', country: 'Ethiopia' } }) })));
