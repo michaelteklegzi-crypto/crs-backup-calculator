@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>About and contact | Climate Resilient Solutions</title>
+<meta name="description" content="Who Climate Resilient Solutions is, how we work, and how to contact our team.">
+<meta property="og:title" content="About and contact | Climate Resilient Solutions">
+<meta property="og:description" content="Who Climate Resilient Solutions is, how we work, and how to contact our team.">
+<meta property="og:image" content="/site/img/battery-unit.webp">
+<link rel="icon" href="/site/img/crs-logo.webp">
+<link rel="preload" href="/site/fonts/archivo-var.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/site/site.css">
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="/" aria-label="Climate Resilient Solutions home"><img src="/site/img/crs-logo.webp" alt="CRS, Climate Resilient Solutions" width="62" height="44"></a>
+    <button class="menu-btn" aria-expanded="false" aria-controls="nav">Menu</button>
+    <nav class="nav" id="nav" aria-label="Main">
+      <a href="/">Home</a>
+      <a href="/solutions">Solutions</a>
+      <a href="/about" aria-current="page">About and contact</a>
+      <a class="btn btn-primary" href="/calculator">Backup calculator</a>
+    </nav>
+  </div>
+</header>
+<main>
+<div class="page-head"><div class="wrap">
+  <h1>About CRS</h1>
+  <p>Climate Resilient Solutions is a renewable energy company working to bring clean, dependable power to Ethiopia.</p>
+</div></div>
+
+<section>
+  <div class="wrap split">
+    <div>
+      <h2>Why we exist</h2>
+      <p>Unreliable electricity limits schools, clinics, businesses and farms. Diesel generators fill the gap at a high price, in fuel, noise and emissions.</p>
+      <p>We design and install solar, battery, pumping and hydroponic systems that replace that dependence with clean energy, and we size every system to the site it serves.</p>
+    </div>
+    <div>
+      <h2>How we work</h2>
+      <ol class="steps">
+        <li><div><strong>Understand your site</strong>Your loads, outage pattern and location, measured on site where needed.</div></li>
+        <li><div><strong>Design the system</strong>Battery, inverter and solar sized to your needs, with a clear price and savings estimate.</div></li>
+        <li><div><strong>Install</strong>Our team installs and commissions the system.</div></li>
+        <li><div><strong>Support</strong>We stay available for maintenance and questions after installation.</div></li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<section class="band-mist" id="contact" style="scroll-margin-top:72px">
+  <div class="wrap split">
+    <div>
+      <h2>Contact us</h2>
+      <p>Tell us about your site and what you need to keep running. We’ll get back to you with next steps.</p>
+      <ul class="contact-lines">
+        <li>Email: <a href="mailto:info@crs-worldwide.com">info@crs-worldwide.com</a></li>
+        <!-- PHONE: add the office phone number here, e.g. <li>Phone: <a href="tel:+251...">+251 ...</a></li> -->
+        <!-- ADDRESS: add the office address here, e.g. <li>Office: Bole, Addis Ababa, Ethiopia</li> -->
+      </ul>
+      <p>Want a quick estimate first? <a href="/calculator">Try the backup calculator</a>.</p>
+    </div>
+    <div class="contact-card">
+      <form id="contact-form" novalidate>
+        <div class="field"><label for="f-name">Name</label><input id="f-name" name="name" required autocomplete="name"></div>
+        <div class="form-row">
+          <div class="field"><label for="f-email">Email</label><input id="f-email" name="email" type="email" autocomplete="email"></div>
+          <div class="field"><label for="f-phone">Phone</label><input id="f-phone" name="phone" type="tel" autocomplete="tel"></div>
+        </div>
+        <div class="form-row">
+          <div class="field"><label for="f-company">Company (optional)</label><input id="f-company" name="company" autocomplete="organization"></div>
+          <div class="field"><label for="f-city">City or town</label><input id="f-city" name="city" autocomplete="address-level2"></div>
+        </div>
+        <div class="field"><label for="f-interest">Interested in</label><select id="f-interest" name="interest"><option value="">Choose one</option><option>Power backup</option><option>Solar panels</option><option>Off-grid and mini-grids</option><option>Solar water pumps</option><option>Hydroponic fodder</option><option>Something else</option></select></div>
+        <div class="field"><label for="f-message">Message</label><textarea id="f-message" name="message"></textarea></div>
+        <div style="position:absolute;left:-9999px" aria-hidden="true"><label>Website<input name="website" tabindex="-1" autocomplete="off"></label></div>
+        <button class="btn btn-primary" type="submit">Send message</button>
+        <p id="form-status" class="form-status" role="status"></p>
+      </form>
+    </div>
+  </div>
+</section>
+</main>
+<footer class="site-footer">
+  <div class="wrap">
+    <div>
+      <div class="foot-brand">Climate Resilient Solutions</div>
+      <div>Renewable energy for Ethiopia</div>
+      <div><a href="mailto:info@crs-worldwide.com">info@crs-worldwide.com</a></div>
+    </div>
+    <nav aria-label="Footer">
+      <a href="/solutions">Solutions</a><a href="/calculator">Backup calculator</a><a href="/about">About</a><a href="/about#contact">Contact</a>
+    </nav>
+    <div>&copy; 2026 Climate Resilient Solutions</div>
+  </div>
+</footer>
+<script src="/site/site.js" defer></script>
+</body>
+</html>

@@ -795,6 +795,7 @@ https://crs-worldwide.com
                                                                     <p style={{ color: '#94a3b8', fontSize: '0.9rem', margin: '0.25rem 0' }}>Email: <span style={{ color: 'white' }}>{lead.email || '-'}</span></p>
                                                                     {lead.company && <p style={{ color: '#94a3b8', fontSize: '0.9rem', margin: '0.25rem 0' }}>Company: <span style={{ color: 'white' }}>{lead.company}</span></p>}
                                                                     {lead.location && <p style={{ color: '#94a3b8', fontSize: '0.9rem', margin: '0.25rem 0' }}>Location: <span style={{ color: 'white' }}>{lead.location}</span></p>}
+                                                                    {lead.message && <p style={{ color: '#94a3b8', fontSize: '0.9rem', margin: '0.5rem 0 0.25rem', whiteSpace: 'pre-wrap' }}>Message: <span style={{ color: 'white' }}>{lead.message}</span></p>}
                                                                 </>
                                                             )}
                                                         </div>
