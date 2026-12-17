@@ -324,6 +324,11 @@ function App() {
     const [loginPassword, setLoginPassword] = useState('');
     const [loginError, setLoginError] = useState('');
     const [isLoggingIn, setIsLoggingIn] = useState(false);
+    // 'signin' | 'forgot' (request a reset email) | 'reset' (choose a new password from the email link)
+    const [loginMode, setLoginMode] = useState('signin');
+    const [loginNotice, setLoginNotice] = useState('');
+    const [newPassword, setNewPassword] = useState('');
+    const [confirmPassword, setConfirmPassword] = useState('');
 
     const [userRole, setUserRole] = useState(null); // 'admin' | 'field'
     const [currentUser, setCurrentUser] = useState(null);
@@ -350,7 +355,15 @@ function App() {
 
     useEffect(() => {
         supabase.auth.getSession().then(({ data }) => applySession(data?.session));
-        const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+        const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
+            if (event === 'PASSWORD_RECOVERY') {
+                // Opened from a password reset email: ask for the new password first.
+                setLoginMode('reset');
+                setLoginError('');
+                setLoginNotice('');
+                setShowAdminLogin(true);
+                return;
+            }
             if (!applySession(session)) setIsAdminOpen(false);
         });
         return () => listener?.subscription?.unsubscribe();
@@ -362,7 +375,70 @@ function App() {
             return;
         }
         setLoginError('');
+        setLoginNotice('');
+        setLoginMode('signin');
         setShowAdminLogin(true);
+    };
+
+    const handleResetRequest = async (e) => {
+        e.preventDefault();
+        setLoginError('');
+        setLoginNotice('');
+        setIsLoggingIn(true);
+        try {
+            const { error } = await supabase.auth.resetPasswordForEmail(loginEmail.trim(), {
+                redirectTo: window.location.origin + window.location.pathname
+            });
+            if (error && /rate|seconds/i.test(error.message)) {
+                setLoginError('Too many reset emails were requested. Wait a few minutes and try again.');
+                return;
+            }
+            // Same message whether or not the account exists, so the form can't be used to find staff emails.
+            setLoginNotice('If this email belongs to a staff account, a reset link is on its way. Check the inbox and spam folder.');
+        } finally {
+            setIsLoggingIn(false);
+        }
+    };
+
+    const handleNewPasswordSubmit = async (e) => {
+        e.preventDefault();
+        setLoginError('');
+        if (newPassword.length < 8) {
+            setLoginError('Use at least 8 characters.');
+            return;
+        }
+        if (newPassword !== confirmPassword) {
+            setLoginError('The two passwords don\u2019t match.');
+            return;
+        }
+        setIsLoggingIn(true);
+        try {
+            const { data, error } = await supabase.auth.updateUser({ password: newPassword });
+            if (error) {
+                setLoginError(/expired|invalid|session/i.test(error.message)
+                    ? 'This reset link has expired. Request a new one from Forgot password.'
+                    : error.message);
+                return;
+            }
+            setNewPassword('');
+            setConfirmPassword('');
+            const { data: sessionData } = await supabase.auth.getSession();
+            const role = applySession(sessionData?.session ?? (data?.user ? { user: data.user } : null));
+            if (window.location.hash.includes('type=recovery')) {
+                window.history.replaceState(null, '', window.location.pathname + window.location.search);
+            }
+            if (!role) {
+                await supabase.auth.signOut();
+                setLoginMode('signin');
+                setLoginNotice('Password changed. This account has no staff role yet, so ask an admin to assign one.');
+                return;
+            }
+            setShowAdminLogin(false);
+            setLoginMode('signin');
+            setIsAdminOpen(true);
+        } finally {
+            setIsLoggingIn(false);
+        }
     };
 
     const handleAdminLoginSubmit = async (e) => {
@@ -829,11 +905,51 @@ function App() {
                         <div className="card animate-fade-in" style={{ width: '90%', maxWidth: '400px', display: 'flex', flexDirection: 'column' }}>
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
                                 <h3 style={{ fontSize: '1.25rem', color: 'white', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                                    <Settings size={20} /> System Access
+                                    <Settings size={20} /> {loginMode === 'reset' ? 'Set a new password' : loginMode === 'forgot' ? 'Reset password' : 'System Access'}
                                 </h3>
                                 <button onClick={() => setShowAdminLogin(false)} className="btn-icon-only"><X size={20} color="#94a3b8" /></button>
                             </div>
                             
+                            {loginMode === 'forgot' ? (
+                            <form onSubmit={handleResetRequest} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                                <div style={{ fontSize: '0.9rem', color: '#cbd5e1' }}>
+                                    Enter your staff email and we'll send a link to set a new password.
+                                </div>
+                                <div>
+                                    <label className="label">Email</label>
+                                    <input type="email" className="input-field" autoFocus autoComplete="username"
+                                        value={loginEmail} onChange={(e) => setLoginEmail(e.target.value)}
+                                        placeholder="name@crs-worldwide.com" required />
+                                </div>
+                                {loginNotice && <div style={{ color: '#4ade80', fontSize: '0.85rem' }}>{loginNotice}</div>}
+                                {loginError && <div style={{ color: '#f87171', fontSize: '0.85rem' }}>{loginError}</div>}
+                                <div style={{ display: 'flex', gap: '1rem', marginTop: '0.5rem' }}>
+                                    <button type="button" onClick={() => { setLoginMode('signin'); setLoginError(''); setLoginNotice(''); }} className="btn-secondary" style={{ flex: 1 }}>Back to sign in</button>
+                                    <button type="submit" className="btn-primary" style={{ flex: 2 }} disabled={isLoggingIn}>
+                                        {isLoggingIn ? 'Sending…' : 'Email me a reset link'}
+                                    </button>
+                                </div>
+                            </form>
+                            ) : loginMode === 'reset' ? (
+                            <form onSubmit={handleNewPasswordSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                                <div style={{ fontSize: '0.9rem', color: '#cbd5e1' }}>Choose a new password for your staff account.</div>
+                                <div>
+                                    <label className="label">New password</label>
+                                    <input type="password" className="input-field" autoFocus autoComplete="new-password"
+                                        value={newPassword} onChange={(e) => setNewPassword(e.target.value)}
+                                        placeholder="At least 8 characters" required />
+                                </div>
+                                <div>
+                                    <label className="label">Confirm new password</label>
+                                    <input type="password" className="input-field" autoComplete="new-password"
+                                        value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} required />
+                                </div>
+                                {loginError && <div style={{ color: '#f87171', fontSize: '0.85rem' }}>{loginError}</div>}
+                                <button type="submit" className="btn-primary" disabled={isLoggingIn}>
+                                    {isLoggingIn ? 'Saving…' : 'Save new password'}
+                                </button>
+                            </form>
+                            ) : (
                             <form onSubmit={handleAdminLoginSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
                                 <div>
                                     <label className="label">Email</label>
@@ -860,11 +976,18 @@ function App() {
                                         required
                                     />
                                 </div>
+                                {loginNotice && (
+                                    <div style={{ color: '#4ade80', fontSize: '0.85rem' }}>{loginNotice}</div>
+                                )}
                                 {loginError && (
                                     <div style={{ color: '#f87171', fontSize: '0.85rem' }}>{loginError}</div>
                                 )}
-                                <div style={{ fontSize: '0.8rem', color: '#94a3b8' }}>
-                                    For CRS admins and field engineers. Accounts are created by an admin.
+                                <div style={{ fontSize: '0.8rem', color: '#94a3b8', display: 'flex', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap' }}>
+                                    <span>For CRS admins and field engineers. Accounts are created by an admin.</span>
+                                    <button type="button" onClick={() => { setLoginMode('forgot'); setLoginError(''); setLoginNotice(''); }}
+                                        style={{ background: 'none', border: 'none', padding: 0, color: '#38bdf8', cursor: 'pointer', fontSize: '0.8rem', textDecoration: 'underline' }}>
+                                        Forgot password?
+                                    </button>
                                 </div>
                                 <div style={{ display: 'flex', gap: '1rem', marginTop: '0.5rem' }}>
                                     <button type="button" onClick={() => setShowAdminLogin(false)} className="btn-secondary" style={{ flex: 1 }}>Cancel</button>
@@ -873,6 +996,7 @@ function App() {
                                     </button>
                                 </div>
                             </form>
+                            )}
                         </div>
                     </div>
                 )}
