@@ -63,3 +63,14 @@ The build publishes the calculator page as `dist/app.html` (see `vite.config.js`
 The contact form saves a lead with `source = 'website'`, visible under Leads in the admin
 portal. Run `supabase/migrations/20261211_lead_message.sql` once so the message text is
 stored too.
+
+## Staff access
+
+- **Admin**: full access. Forgot password emails the admin a Supabase reset link.
+- **Field officers**: request an account from the sign-in window ("Request field access"); the admin approves or rejects it under **Staff** in the admin portal. A field officer who forgets their password asks for a reset; a 6-digit code goes to the admin's email (and shows in the Staff tab). The officer enters that code with a new password, then signs in with it. Codes work once, expire after 30 minutes and lock after 5 wrong tries.
+
+Setup (once):
+1. Run `supabase/migrations/20261217_staff_access.sql` in the Supabase SQL Editor.
+2. In Vercel → Settings → Environment Variables add `SUPABASE_SERVICE_ROLE_KEY` (Supabase → Settings → API → service_role). Never put this key in the frontend or in git.
+3. To email codes to the admin, also add `SMTP_HOST`, `SMTP_PORT` (465), `SMTP_USER`, `SMTP_PASS` and optionally `SMTP_FROM`. Without them, codes still appear in the Staff tab.
+4. Supabase → Authentication → URL Configuration → Redirect URLs: add the site addresses (for the admin's reset link).
