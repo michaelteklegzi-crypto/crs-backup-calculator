@@ -451,7 +451,13 @@ function App() {
                 password: loginPassword
             });
             if (error) {
-                setLoginError('Incorrect email or password.');
+                const msg = String(error.message || '').toLowerCase();
+                setLoginError(
+                    msg.includes('not confirmed') ? 'This email hasn\u2019t been confirmed yet. Open the confirmation email, or ask an admin to confirm the account in Supabase.'
+                    : msg.includes('rate') || error.status === 429 ? 'Too many sign-in attempts. Wait a few minutes and try again.'
+                    : msg.includes('banned') ? 'This account has been disabled. Ask an admin to re-enable it.'
+                    : 'Incorrect email or password. Use Forgot password? to set a new one.'
+                );
                 return;
             }
             const role = applySession(data.session);
