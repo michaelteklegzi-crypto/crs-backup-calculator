@@ -66,11 +66,16 @@ stored too.
 
 ## Staff access
 
-- **Admin**: full access. Forgot password emails the admin a Supabase reset link.
-- **Field officers**: request an account from the sign-in window ("Request field access"); the admin approves or rejects it under **Staff** in the admin portal. A field officer who forgets their password asks for a reset; a 6-digit code goes to the admin's email (and shows in the Staff tab). The officer enters that code with a new password, then signs in with it. Codes work once, expire after 30 minutes and lock after 5 wrong tries.
+- **Admin**: full access. A forgotten admin password gets a Supabase reset link by email.
+- **Field officers** never receive codes themselves. When they need one, Supabase emails a one-time code to the admin's registered email; the officer asks the admin for it.
+  - **First sign-in**: "Request field access" (name, email, password) sends the admin a code; the officer enters it under "Have an activation code?" to activate the account, then signs in with their own password. The admin can also approve or reject requests under **Staff** in the admin portal.
+  - **Password change**: "Forgot password?" sends the admin a code; the officer enters it with a new password, then signs in with the new password.
+  - Only the newest code works, each code works once and expires after 1 hour, 5 wrong tries lock it, and at most 3 codes an hour per officer. The Staff tab lists codes waiting to be used (not the codes themselves).
 
 Setup (once):
 1. Run `supabase/migrations/20261217_staff_access.sql` in the Supabase SQL Editor.
 2. In Vercel → Settings → Environment Variables add `SUPABASE_SERVICE_ROLE_KEY` (Supabase → Settings → API → service_role). Never put this key in the frontend or in git.
-3. To email codes to the admin, also add `SMTP_HOST`, `SMTP_PORT` (465), `SMTP_USER`, `SMTP_PASS` and optionally `SMTP_FROM`. Without them, codes still appear in the Staff tab.
+3. Supabase → Authentication → Emails → **Magic Link** template: include `{{ .Token }}` so the admin's email shows the code (suggested text in PR #10).
 4. Supabase → Authentication → URL Configuration → Redirect URLs: add the site addresses (for the admin's reset link).
+
+Supabase's built-in email sender allows only a few emails an hour. For heavier use, add your own SMTP under Authentication → Emails.

@@ -402,8 +402,13 @@ function App() {
         setLoginError('');
         setIsLoggingIn(true);
         try {
-            await staffApi({ action: 'request-reset', email: loginEmail.trim(), redirectTo: window.location.origin + window.location.pathname });
-            goLoginMode('code');
+            const r = await staffApi({ action: 'request-reset', email: loginEmail.trim(), redirectTo: window.location.origin + window.location.pathname });
+            if (r.kind === 'link') {
+                goLoginMode('signin');
+                setLoginNotice('A password reset link has been sent to your email.');
+            } else {
+                goLoginMode('code');
+            }
         } catch (err) {
             setLoginError(err.message);
         } finally {
@@ -437,12 +442,37 @@ function App() {
         setIsLoggingIn(true);
         try {
             await staffApi({ action: 'request-access', name: requestName, email: loginEmail.trim(), password: newPassword });
-            goLoginMode('signin');
-            setLoginNotice('Request sent. You can sign in with this email and password once the admin approves it.');
+            goLoginMode('activate');
         } catch (err) {
             setLoginError(err.message);
         } finally {
             setIsLoggingIn(false);
+        }
+    };
+
+    const handleActivate = async (e) => {
+        e.preventDefault();
+        setLoginError('');
+        setIsLoggingIn(true);
+        try {
+            await staffApi({ action: 'activate', email: loginEmail.trim(), code: resetCode });
+            goLoginMode('signin');
+            setLoginNotice('Account activated. Sign in with your email and password.');
+        } catch (err) {
+            setLoginError(err.message);
+        } finally {
+            setIsLoggingIn(false);
+        }
+    };
+
+    const handleResendActivation = async () => {
+        setLoginError(''); setLoginNotice('');
+        if (!loginEmail.trim()) { setLoginError('Enter your email first.'); return; }
+        try {
+            await staffApi({ action: 'resend-activation', email: loginEmail.trim() });
+            setLoginNotice('A new code has been sent to the admin. Codes from before no longer work.');
+        } catch (err) {
+            setLoginError(err.message);
         }
     };
 
@@ -503,7 +533,7 @@ function App() {
             const role = applySession(data.session);
             if (!role) {
                 await supabase.auth.signOut();
-                setLoginError('This account doesn\u2019t have staff access yet. If you requested field access, wait for the admin to approve it.');
+                setLoginError('This account isn\u2019t active yet. Ask the admin for your activation code, then use \u201cHave an activation code?\u201d below.');
                 return;
             }
             setShowAdminLogin(false);
@@ -951,19 +981,47 @@ function App() {
                         <div className="card animate-fade-in" style={{ width: '90%', maxWidth: '400px', display: 'flex', flexDirection: 'column' }}>
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
                                 <h3 style={{ fontSize: '1.25rem', color: 'white', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                                    <Settings size={20} /> {loginMode === 'reset' || loginMode === 'code' ? 'Set a new password' : loginMode === 'forgot' ? 'Reset password' : loginMode === 'request' ? 'Request field access' : 'System Access'}
+                                    <Settings size={20} /> {loginMode === 'reset' || loginMode === 'code' ? 'Set a new password' : loginMode === 'forgot' ? 'Reset password' : loginMode === 'request' ? 'Request field access' : loginMode === 'activate' ? 'Activate your account' : 'System Access'}
                                 </h3>
                                 <button onClick={() => setShowAdminLogin(false)} className="btn-icon-only"><X size={20} color="#94a3b8" /></button>
                             </div>
                             
-                            {loginMode === 'code' ? (
-                            <form onSubmit={handleCodeSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                            {loginMode === 'activate' ? (
+                            <form onSubmit={handleActivate} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
                                 <div style={{ fontSize: '0.9rem', color: '#cbd5e1' }}>
-                                    If <strong>{loginEmail.trim()}</strong> is a field officer account, a 6-digit code has been sent to the admin. Ask the admin for the code, then enter it here with your new password. The code expires in 30 minutes.
+                                    A one-time code has been sent to the admin’s email. Ask the admin for it and enter it here to activate your account. The code expires in 1 hour.
+                                </div>
+                                <div>
+                                    <label className="label">Email</label>
+                                    <input type="email" className="input-field" autoComplete="username" value={loginEmail} onChange={(e) => setLoginEmail(e.target.value)} required />
                                 </div>
                                 <div>
                                     <label className="label">Code from the admin</label>
-                                    <input className="input-field" inputMode="numeric" autoComplete="one-time-code" autoFocus maxLength={7}
+                                    <input className="input-field" inputMode="numeric" autoComplete="one-time-code" autoFocus maxLength={11}
+                                        value={resetCode} onChange={(e) => setResetCode(e.target.value.replace(/[^0-9 ]/g, ''))} placeholder="123456" required
+                                        style={{ letterSpacing: '0.3em', fontSize: '1.2rem' }} />
+                                </div>
+                                {loginNotice && <div style={{ color: '#4ade80', fontSize: '0.85rem' }}>{loginNotice}</div>}
+                                {loginError && <div style={{ color: '#f87171', fontSize: '0.85rem' }}>{loginError}</div>}
+                                <button type="button" onClick={handleResendActivation}
+                                    style={{ alignSelf: 'flex-start', background: 'none', border: 'none', padding: 0, color: '#38bdf8', cursor: 'pointer', fontSize: '0.8rem', textDecoration: 'underline' }}>
+                                    Send the admin a new code
+                                </button>
+                                <div style={{ display: 'flex', gap: '1rem', marginTop: '0.5rem' }}>
+                                    <button type="button" onClick={() => goLoginMode('signin')} className="btn-secondary" style={{ flex: 1 }}>Back to sign in</button>
+                                    <button type="submit" className="btn-primary" style={{ flex: 2 }} disabled={isLoggingIn}>
+                                        {isLoggingIn ? 'Checking…' : 'Activate account'}
+                                    </button>
+                                </div>
+                            </form>
+                            ) : loginMode === 'code' ? (
+                            <form onSubmit={handleCodeSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                                <div style={{ fontSize: '0.9rem', color: '#cbd5e1' }}>
+                                    A one-time code has been sent to the admin’s email. Ask the admin for it, then enter it here with your new password. The code expires in 1 hour.
+                                </div>
+                                <div>
+                                    <label className="label">Code from the admin</label>
+                                    <input className="input-field" inputMode="numeric" autoComplete="one-time-code" autoFocus maxLength={11}
                                         value={resetCode} onChange={(e) => setResetCode(e.target.value.replace(/[^0-9 ]/g, ''))} placeholder="123456" required
                                         style={{ letterSpacing: '0.3em', fontSize: '1.2rem' }} />
                                 </div>
@@ -988,7 +1046,7 @@ function App() {
                             ) : loginMode === 'request' ? (
                             <form onSubmit={handleAccessRequest} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
                                 <div style={{ fontSize: '0.9rem', color: '#cbd5e1' }}>
-                                    For new field officers. The admin approves each request before you can sign in.
+                                    For new field officers. After you send this, the admin receives a one-time code. Ask the admin for it to activate your account.
                                 </div>
                                 <div>
                                     <label className="label">Full name</label>
@@ -1019,7 +1077,7 @@ function App() {
                             ) : loginMode === 'forgot' ? (
                             <form onSubmit={handleResetRequest} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
                                 <div style={{ fontSize: '0.9rem', color: '#cbd5e1' }}>
-                                    Enter your staff email. Field officers: a reset code goes to the admin, who will pass it on to you. The admin gets a reset link by email.
+                                    Enter your staff email. Field officers: a one-time code is sent to the admin, who gives it to you to set a new password.
                                 </div>
                                 <div>
                                     <label className="label">Email</label>
@@ -1089,7 +1147,7 @@ function App() {
                                 )}
                                 <div style={{ fontSize: '0.8rem', color: '#94a3b8', display: 'flex', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap' }}>
                                     <span>For CRS admins and field officers.</span>
-                                    <span style={{ display: 'flex', gap: '1rem' }}>
+                                    <span style={{ display: 'flex', gap: '0.5rem 1rem', flexWrap: 'wrap' }}>
                                         <button type="button" onClick={() => goLoginMode('forgot')}
                                             style={{ background: 'none', border: 'none', padding: 0, color: '#38bdf8', cursor: 'pointer', fontSize: '0.8rem', textDecoration: 'underline' }}>
                                             Forgot password?
@@ -1097,6 +1155,10 @@ function App() {
                                         <button type="button" onClick={() => goLoginMode('request')}
                                             style={{ background: 'none', border: 'none', padding: 0, color: '#38bdf8', cursor: 'pointer', fontSize: '0.8rem', textDecoration: 'underline' }}>
                                             Request field access
+                                        </button>
+                                        <button type="button" onClick={() => goLoginMode('activate')}
+                                            style={{ background: 'none', border: 'none', padding: 0, color: '#38bdf8', cursor: 'pointer', fontSize: '0.8rem', textDecoration: 'underline' }}>
+                                            Have an activation code?
                                         </button>
                                     </span>
                                 </div>

@@ -1,25 +1,26 @@
 /**
  * Staff access rules, kept free of Vercel and Supabase specifics so they can be unit-tested.
  *
- * - Anyone can ask for field access. The account is created without a role, so it can't
- *   sign in to the portal or read data until the admin approves it.
- * - A field officer who forgets their password gets no email themselves: a 6-digit code goes
- *   to the admin, who passes it on if they agree. Code + new password = new password set.
- * - An admin who forgets their password gets Supabase's normal reset email.
+ * Field officers never receive codes themselves. When an officer needs one, the app has
+ * Supabase email a one-time code (OTP) to the admin's registered email. The officer asks
+ * the admin for it, which is the admin's approval:
+ *   - new officer:     request access (name, email, password) -> enter the admin's code -> account active
+ *   - forgot password: request a reset -> enter the admin's code + new password -> sign in with it
+ * Only the most recent request can use the admin's latest code, because each new code replaces the last.
+ * The admin's own forgotten password goes through Supabase's normal reset email.
  *
  * deps: {
- *   users:  { list(), create({email,password,name}), setRole(id, role|null), setPassword(id, pw), remove(id), sendAdminResetEmail(email) },
- *   store:  { insertRequest(r), listRequests(), getRequest(id), updateRequest(id, patch), countPendingRequests(),
- *             insertCode(c), latestCode(userId), countCodesSince(userId, isoTime), updateCode(id, patch), listActiveCodes(nowIso) },
- *   mail:   { send({to, subject, text}) -> Promise<boolean> },
- *   now:    () => Date,
- *   randomCode: () => '123456'
+ *   users: { list(), create({email,password,name}), setRole(id, role|null), setPassword(id, pw), remove(id), sendAdminResetEmail(email, redirectTo) },
+ *   otp:   { send(adminEmail), verify(adminEmail, code) -> boolean },
+ *   store: { insertRequest, listRequests, getRequest, pendingRequestFor(userId), updateRequest, countPendingRequests,
+ *            insertOtp(row), latestOtp(), countOtpSince(userId, iso), updateOtp(id, patch), listOpenOtp(nowIso) },
+ *   now: () => Date
  * }
  */
 
-export const CODE_MINUTES = 30;
+export const OTP_MINUTES = 60;          // Supabase's default OTP lifetime
 export const MAX_ATTEMPTS = 5;
-export const MAX_CODES_PER_HOUR = 3;
+export const MAX_OTP_PER_HOUR = 3;
 export const MAX_PENDING_REQUESTS = 20;
 export const MIN_PASSWORD = 8;
 
@@ -32,8 +33,7 @@ const isEmail = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 const roleOf = (u) => String(u?.app_metadata?.role ?? '').trim().toLowerCase() || null;
 
 async function findUser(deps, email) {
-    const all = await deps.users.list();
-    return all.find((u) => norm(u.email) === email) || null;
+    return (await deps.users.list()).find((u) => norm(u.email) === email) || null;
 }
 
 async function adminEmails(deps) {
@@ -46,6 +46,54 @@ function checkPassword(pw) {
     }
 }
 
+// Ask Supabase to email a fresh code to the admin and remember which officer it is for.
+async function issueOtp(deps, user, kind) {
+    const now = deps.now();
+    const hourAgo = new Date(now.getTime() - 3600e3).toISOString();
+    if ((await deps.store.countOtpSince(user.id, hourAgo)) >= MAX_OTP_PER_HOUR) {
+        throw new StaffError(429, 'Too many codes were requested in the last hour. Try again later.');
+    }
+    const admins = await adminEmails(deps);
+    if (!admins.length) throw new StaffError(503, 'No admin account is set up to receive codes.');
+    try {
+        await Promise.all(admins.map((a) => deps.otp.send(a)));
+    } catch (e) {
+        throw new StaffError(429, /seconds|rate/i.test(e.message || '')
+            ? 'A code was sent very recently. Wait a minute and try again.'
+            : 'The code email could not be sent. Try again in a few minutes.');
+    }
+    const previous = await deps.store.latestOtp();
+    if (previous && !previous.used_at) await deps.store.updateOtp(previous.id, { used_at: now.toISOString(), outcome: 'replaced by a newer code' });
+    await deps.store.insertOtp({
+        user_id: user.id, email: norm(user.email), kind, attempts: 0,
+        created_at: now.toISOString(), expires_at: new Date(now.getTime() + OTP_MINUTES * 60e3).toISOString()
+    });
+}
+
+// Check the officer's code against the admin's latest code. Returns the OTP row on success.
+async function useOtp(deps, user, kind, code) {
+    const wrong = new StaffError(400, 'That code is wrong or has expired. Ask the admin for a new one.');
+    const now = deps.now();
+    const entry = await deps.store.latestOtp();
+    if (!entry || entry.user_id !== user.id || entry.kind !== kind || entry.used_at
+        || new Date(entry.expires_at) <= now || entry.attempts >= MAX_ATTEMPTS) throw wrong;
+    code = String(code || '').replace(/\s/g, '');
+    let ok = false;
+    if (/^\d{6,10}$/.test(code)) {
+        for (const a of await adminEmails(deps)) {
+            if (await deps.otp.verify(a, code)) { ok = true; break; }
+        }
+    }
+    if (!ok) {
+        const attempts = entry.attempts + 1;
+        await deps.store.updateOtp(entry.id, attempts >= MAX_ATTEMPTS
+            ? { attempts, used_at: now.toISOString(), outcome: 'too many wrong codes' }
+            : { attempts });
+        throw wrong;
+    }
+    return entry;
+}
+
 // ---------- Public actions (no sign-in) ----------
 
 export async function requestAccess(deps, { name, email, password }) {
@@ -55,80 +103,69 @@ export async function requestAccess(deps, { name, email, password }) {
     if (!isEmail(email)) throw new StaffError(400, 'Enter a valid email address.');
     checkPassword(password);
     if ((await deps.store.countPendingRequests()) >= MAX_PENDING_REQUESTS) {
-        throw new StaffError(429, 'Too many requests are waiting for approval. Contact the admin directly.');
+        throw new StaffError(429, 'Too many requests are waiting. Contact the admin directly.');
     }
     if (await findUser(deps, email)) {
-        throw new StaffError(409, 'An account with this email already exists. Sign in, or use Forgot password.');
+        throw new StaffError(409, 'An account with this email already exists. Sign in, use Forgot password, or enter your activation code.');
     }
     const user = await deps.users.create({ email, password, name });
     const request = await deps.store.insertRequest({
         user_id: user.id, email, full_name: name, status: 'pending', created_at: deps.now().toISOString()
     });
-    const admins = await adminEmails(deps);
-    await Promise.all(admins.map((to) => deps.mail.send({
-        to,
-        subject: 'New field access request',
-        text: `${name} (${email}) has asked for field officer access to the CRS calculator.\n\nOpen the admin portal, then Staff, to approve or reject the request.`
-    }).catch(() => false)));
+    await issueOtp(deps, user, 'activate');
     return { ok: true, requestId: request.id };
+}
+
+// Send a new activation code for an account that is still waiting (e.g. the first code expired).
+export async function resendActivation(deps, { email }) {
+    email = norm(email);
+    const user = isEmail(email) ? await findUser(deps, email) : null;
+    if (!user || roleOf(user) || !(await deps.store.pendingRequestFor(user.id))) {
+        throw new StaffError(404, 'No access request is waiting for this email. Use Request field access.');
+    }
+    await issueOtp(deps, user, 'activate');
+    return { ok: true };
+}
+
+export async function activate(deps, { email, code }) {
+    email = norm(email);
+    const user = isEmail(email) ? await findUser(deps, email) : null;
+    const request = user ? await deps.store.pendingRequestFor(user.id) : null;
+    if (!user || roleOf(user) || !request) throw new StaffError(400, 'That code is wrong or has expired. Ask the admin for a new one.');
+    const entry = await useOtp(deps, user, 'activate', code);
+    await deps.users.setRole(user.id, 'field');
+    const now = deps.now().toISOString();
+    await deps.store.updateRequest(request.id, { status: 'approved', decided_at: now, decided_by: null });
+    await deps.store.updateOtp(entry.id, { used_at: now, outcome: 'account activated' });
+    return { ok: true };
 }
 
 export async function requestReset(deps, { email, redirectTo }) {
     email = norm(email);
-    // The answer is the same whatever happens, so the form can't be used to find staff emails.
-    const reply = { ok: true };
-    if (!isEmail(email)) return reply;
-    const user = await findUser(deps, email);
-    if (!user) return reply;
+    const user = isEmail(email) ? await findUser(deps, email) : null;
     const role = roleOf(user);
     if (role === 'admin') {
         await deps.users.sendAdminResetEmail(email, redirectTo).catch(() => {});
-        return reply;
+        return { ok: true, kind: 'link' };
     }
-    if (role !== 'field') return reply;
-
-    const now = deps.now();
-    const hourAgo = new Date(now.getTime() - 3600e3).toISOString();
-    if ((await deps.store.countCodesSince(user.id, hourAgo)) >= MAX_CODES_PER_HOUR) return reply;
-
-    const previous = await deps.store.latestCode(user.id);
-    if (previous && !previous.used_at) await deps.store.updateCode(previous.id, { used_at: now.toISOString(), outcome: 'replaced' });
-
-    const code = deps.randomCode();
-    const expires = new Date(now.getTime() + CODE_MINUTES * 60e3);
-    await deps.store.insertCode({
-        user_id: user.id, email, code, attempts: 0,
-        created_at: now.toISOString(), expires_at: expires.toISOString()
-    });
-    const name = user.user_metadata?.full_name || email;
-    const admins = await adminEmails(deps);
-    await Promise.all(admins.map((to) => deps.mail.send({
-        to,
-        subject: `Password reset code for ${name}`,
-        text: `${name} (${email}) asked to reset their CRS calculator password.\n\nCode: ${code}\n\nIf you approve, give them this code. It works once and expires in ${CODE_MINUTES} minutes.\nIf you didn't expect this, ignore this email and the password stays the same.`
-    }).catch(() => false)));
-    return reply;
+    if (role === 'field') {
+        await issueOtp(deps, user, 'reset');
+        return { ok: true, kind: 'code' };
+    }
+    if (user && (await deps.store.pendingRequestFor(user.id))) {
+        throw new StaffError(400, 'This account isn\u2019t active yet. Ask the admin for your activation code.');
+    }
+    throw new StaffError(404, 'No staff account uses this email. Check the spelling, or use Request field access.');
 }
 
 export async function completeReset(deps, { email, code, password }) {
     email = norm(email);
-    code = String(code || '').replace(/\s/g, '');
     checkPassword(password);
-    const wrong = new StaffError(400, 'That code is wrong or has expired. Ask the admin for a new one.');
     const user = isEmail(email) ? await findUser(deps, email) : null;
-    if (!user || roleOf(user) !== 'field') throw wrong;
-    const entry = await deps.store.latestCode(user.id);
-    const now = deps.now();
-    if (!entry || entry.used_at || new Date(entry.expires_at) <= now || entry.attempts >= MAX_ATTEMPTS) throw wrong;
-    if (entry.code !== code) {
-        const attempts = entry.attempts + 1;
-        await deps.store.updateCode(entry.id, attempts >= MAX_ATTEMPTS
-            ? { attempts, used_at: now.toISOString(), outcome: 'too many attempts' }
-            : { attempts });
-        throw wrong;
-    }
+    if (!user || roleOf(user) !== 'field') throw new StaffError(400, 'That code is wrong or has expired. Ask the admin for a new one.');
+    const entry = await useOtp(deps, user, 'reset', code);
     await deps.users.setPassword(user.id, password);
-    await deps.store.updateCode(entry.id, { used_at: now.toISOString(), outcome: 'password changed' });
+    await deps.store.updateOtp(entry.id, { used_at: deps.now().toISOString(), outcome: 'password changed' });
     return { ok: true };
 }
 
@@ -137,24 +174,23 @@ export async function completeReset(deps, { email, code, password }) {
 export async function overview(deps) {
     const users = await deps.users.list();
     const requests = await deps.store.listRequests();
-    const codes = await deps.store.listActiveCodes(deps.now().toISOString());
+    const open = await deps.store.listOpenOtp(deps.now().toISOString());
     return {
         staff: users
             .filter((u) => roleOf(u))
             .map((u) => ({ id: u.id, email: u.email, name: u.user_metadata?.full_name || '', role: roleOf(u), lastSignIn: u.last_sign_in_at || null }))
             .sort((a, b) => (a.role === b.role ? a.email.localeCompare(b.email) : a.role === 'admin' ? -1 : 1)),
         pending: requests.filter((r) => r.status === 'pending'),
-        codes: codes.map((c) => ({ id: c.id, email: c.email, code: c.code, expiresAt: c.expires_at }))
+        waiting: open.map((o) => ({ id: o.id, email: o.email, kind: o.kind, sentAt: o.created_at, expiresAt: o.expires_at }))
     };
 }
 
 export async function decide(deps, { requestId, approve }, adminId) {
     const request = await deps.store.getRequest(requestId);
     if (!request || request.status !== 'pending') throw new StaffError(404, 'This request has already been handled.');
-    const patch = { status: approve ? 'approved' : 'rejected', decided_at: deps.now().toISOString(), decided_by: adminId };
     if (approve) await deps.users.setRole(request.user_id, 'field');
     else await deps.users.remove(request.user_id).catch(() => {});
-    await deps.store.updateRequest(requestId, patch);
+    await deps.store.updateRequest(requestId, { status: approve ? 'approved' : 'rejected', decided_at: deps.now().toISOString(), decided_by: adminId });
     return { ok: true };
 }
 

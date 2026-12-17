@@ -51,20 +51,20 @@ export default function StaffManager({ currentUser }) {
             {data && (
                 <>
                     <div style={card}>
-                        <h4 style={{ color: 'white', margin: '0 0 0.25rem', display: 'flex', gap: '0.5rem', alignItems: 'center' }}><KeyRound size={16} /> Password reset codes</h4>
-                        <div style={muted}>Give a code to the officer only if you approve their reset. Codes work once and expire after 30 minutes.</div>
-                        {data.codes.length === 0 && <div style={{ ...muted, paddingTop: '0.85rem' }}>No reset requests waiting.</div>}
-                        {data.codes.map((c) => (
-                            <div key={c.id} style={row}>
-                                <div><div style={{ color: 'white' }}>{c.email}</div><div style={muted}>Expires in {minutesLeft(c.expiresAt)} min</div></div>
-                                <div style={{ fontSize: '1.5rem', letterSpacing: '0.25em', color: '#facc15', fontWeight: 700 }}>{c.code}</div>
+                        <h4 style={{ color: 'white', margin: '0 0 0.25rem', display: 'flex', gap: '0.5rem', alignItems: 'center' }}><KeyRound size={16} /> Codes waiting to be used</h4>
+                        <div style={muted}>Each code is in your email. Give it to the officer only if you approve. Only the newest code works, and it expires after 1 hour.</div>
+                        {data.waiting.length === 0 && <div style={{ ...muted, paddingTop: '0.85rem' }}>Nothing waiting.</div>}
+                        {data.waiting.map((w) => (
+                            <div key={w.id} style={row}>
+                                <div><div style={{ color: 'white' }}>{w.email}</div><div style={muted}>{w.kind === 'activate' ? 'First sign-in (new account)' : 'Password change'} · sent {when(w.sentAt)}</div></div>
+                                <div style={muted}>Expires in {minutesLeft(w.expiresAt)} min</div>
                             </div>
                         ))}
                     </div>
 
                     <div style={card}>
                         <h4 style={{ color: 'white', margin: '0 0 0.25rem' }}>Field access requests</h4>
-                        <div style={muted}>People who asked for a field officer account. They can’t sign in until you approve.</div>
+                        <div style={muted}>People who asked for a field officer account. They can’t sign in until they enter your code, or you approve them here.</div>
                         {data.pending.length === 0 && <div style={{ ...muted, paddingTop: '0.85rem' }}>No requests waiting.</div>}
                         {data.pending.map((r) => (
                             <div key={r.id} style={row}>
