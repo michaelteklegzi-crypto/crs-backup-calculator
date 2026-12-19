@@ -63,3 +63,19 @@ The build publishes the calculator page as `dist/app.html` (see `vite.config.js`
 The contact form saves a lead with `source = 'website'`, visible under Leads in the admin
 portal. Run `supabase/migrations/20261211_lead_message.sql` once so the message text is
 stored too.
+
+## Staff access
+
+- **Admin**: full access. A forgotten admin password gets a Supabase reset link by email.
+- **Field officers** never receive codes themselves. When they need one, Supabase emails a one-time code to the admin's registered email; the officer asks the admin for it.
+  - **First sign-in**: "Request field access" (name, email, password) sends the admin a code; the officer enters it under "Have an activation code?" to activate the account, then signs in with their own password. The admin can also approve or reject requests under **Staff** in the admin portal.
+  - **Password change**: "Forgot password?" sends the admin a code; the officer enters it with a new password, then signs in with the new password.
+  - Only the newest code works, each code works once and expires after 1 hour, 5 wrong tries lock it, and at most 3 codes an hour per officer. The Staff tab lists codes waiting to be used (not the codes themselves).
+
+Setup (once):
+1. Run `supabase/migrations/20261217_staff_access.sql` in the Supabase SQL Editor.
+2. In Vercel → Settings → Environment Variables add `SUPABASE_SERVICE_ROLE_KEY` (Supabase → Settings → API → service_role). Never put this key in the frontend or in git.
+3. Supabase → Authentication → Emails → **Magic Link** template: include `{{ .Token }}` so the admin's email shows the code (suggested text in PR #10).
+4. Supabase → Authentication → URL Configuration → Redirect URLs: add the site addresses (for the admin's reset link).
+
+Supabase's built-in email sender allows only a few emails an hour. For heavier use, add your own SMTP under Authentication → Emails.

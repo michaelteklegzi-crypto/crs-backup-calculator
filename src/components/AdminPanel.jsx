@@ -8,6 +8,7 @@ import PDFReportTemplate from './PDFReportTemplate';
 import { generatePDFReport } from '../utils/pdfExport';
 import FieldAuditModule from './FieldAuditModule';
 import SolarmanDashboard from './SolarmanDashboard';
+import StaffManager from './StaffManager';
 
 const DESCRIPTIONS = {
     SYSTEM_EFFICIENCY: "Single PV efficiency factor, used only when itemised losses are off.",
@@ -674,6 +675,18 @@ https://crs-worldwide.com
                             >
                                 Solarman Data
                             </button>
+                            <button
+                                onClick={() => setActiveTab('staff')}
+                                style={{
+                                    padding: '1rem 1.5rem', background: 'transparent',
+                                    borderBottom: activeTab === 'staff' ? '2px solid var(--color-primary)' : '2px solid transparent',
+                                    color: activeTab === 'staff' ? 'white' : '#94a3b8',
+                                    fontWeight: activeTab === 'staff' ? 600 : 400,
+                                    cursor: 'pointer'
+                                }}
+                            >
+                                Staff
+                            </button>
                         </>
                     )}
                 </div>
@@ -689,6 +702,9 @@ https://crs-worldwide.com
                             onPushToCalculator={onPushToCalculator} 
                         />
                     )}
+
+                    {/* STAFF TAB (admin only) */}
+                    {activeTab === 'staff' && userRole === 'admin' && <StaffManager currentUser={currentUser} />}
 
                     {/* SOLARMAN DATA TAB */}
                     {activeTab === 'solarman' && (
