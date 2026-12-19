@@ -33,6 +33,3 @@ alter table public.staff_requests enable row level security;
 alter table public.staff_otp_requests enable row level security;
 revoke all on public.staff_requests from anon, authenticated;
 revoke all on public.staff_otp_requests from anon, authenticated;
-
--- Replaces an earlier draft of this migration, if it was run.
-drop table if exists public.password_reset_codes;
