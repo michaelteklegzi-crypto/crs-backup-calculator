@@ -1,4 +1,5 @@
 import { PRESETS } from '../data/presets';
+import { matchBusiness } from '../data/businessMatch';
 import React, { useState, useEffect } from 'react';
 import SiteLocationPicker from './SiteLocationPicker';
 import {
@@ -80,7 +81,7 @@ const STEPS = [
     { id: 3, label: 'Review' }
 ];
 
-const GuidedCalculator = ({ userType, appliances, setAppliances, outageHours, setOutageHours, phase, setPhase, systemType = 'solar', setSystemType, site, setSite, defaultPsh, outageDaysPerWeek = 7, setOutageDaysPerWeek, outageStartHour = 18, setOutageStartHour, outagePatternKnown = false, setOutagePatternKnown, currency = 'ETB', localPrices = {}, setLocalPrices, intlDefaults = {}, applianceCatalog, isLoadingCatalog, onCalculate, onBack }) => {
+const GuidedCalculator = ({ userType, appliances, setAppliances, outageHours, setOutageHours, phase, setPhase, systemType = 'solar', setSystemType, site, setSite, defaultPsh, outageDaysPerWeek = 7, setOutageDaysPerWeek, outageStartHour = 18, setOutageStartHour, outagePatternKnown = false, setOutagePatternKnown, currency = 'ETB', localPrices = {}, setLocalPrices, intlDefaults = {}, applianceCatalog, isLoadingCatalog, onCalculate, onBack, setPropertyType }) => {
     const [currentStep, setCurrentStep] = useState(1);
     const [activeCategory, setActiveCategory] = useState(null);
 
@@ -147,13 +148,28 @@ const GuidedCalculator = ({ userType, appliances, setAppliances, outageHours, se
         const b = preset.loads.map(x => `${x.name}|${x.quantity ?? 1}`).sort().join(',');
         return a === b;
     };
-    const activePreset = PRESETS[userType].find(sameLoads) || null;
+    const activePreset = [...PRESETS[userType], ...(lastPreset ? [lastPreset] : [])].find(sameLoads) || null;
     const modifiedPreset = !activePreset && lastPreset && appliances.length > 0 ? lastPreset : null;
 
-    const applyPreset = (preset) => {
+    const applyPreset = (preset, propertyName = preset.label) => {
         setLastPreset(preset);
         setAppliances(preset.loads.map(l => ({ ...l, id: Math.random() })));
+        if (setPropertyType) setPropertyType(propertyName);
     };
+
+    // "Other": the customer types their business and we fill in the closest matching profile.
+    const [otherOpen, setOtherOpen] = useState(false);
+    const [otherText, setOtherText] = useState('');
+    const [otherResult, setOtherResult] = useState(null); // { text, preset, matched }
+    const applyOther = () => {
+        const text = otherText.trim();
+        if (!text) return;
+        const { preset, matched } = matchBusiness(text);
+        setOtherResult({ text, preset, matched });
+        applyPreset(preset, text);
+    };
+    const inList = activePreset && PRESETS[userType].some(p => p.label === activePreset.label);
+    const selectValue = otherOpen ? '__other' : (inList ? activePreset.label : (modifiedPreset && PRESETS[userType].some(p => p.label === modifiedPreset.label) ? modifiedPreset.label : ''));
 
     const isSelected = (name) => appliances.some(a => a.name === name);
 
@@ -216,8 +232,10 @@ const GuidedCalculator = ({ userType, appliances, setAppliances, outageHours, se
                                 <select
                                     id="property-type"
                                     className="input-field"
-                                    value={activePreset?.label || modifiedPreset?.label || ''}
+                                    value={selectValue}
                                     onChange={(e) => {
+                                        if (e.target.value === '__other') { setOtherOpen(true); return; }
+                                        setOtherOpen(false); setOtherResult(null);
                                         const preset = PRESETS[userType].find(p => p.label === e.target.value);
                                         if (preset) applyPreset(preset);
                                     }}
@@ -229,12 +247,41 @@ const GuidedCalculator = ({ userType, appliances, setAppliances, outageHours, se
                                     {PRESETS[userType].map(p => (
                                         <option key={p.label} value={p.label} style={{ background: '#0f172a', color: 'white' }}>{p.label}</option>
                                     ))}
+                                    {userType === 'sme' && (
+                                        <option value="__other" style={{ background: '#0f172a', color: 'white' }}>Other (type your business)</option>
+                                    )}
                                 </select>
-                                <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)', marginTop: '0.4rem' }}>
-                                    Fills in typical appliances. You can change any of them below.
-                                </div>
+                                {otherOpen && (
+                                    <form onSubmit={(e) => { e.preventDefault(); applyOther(); }} style={{ display: 'flex', gap: '0.6rem', marginTop: '0.75rem', flexWrap: 'wrap' }}>
+                                        <label htmlFor="other-business" className="sr-only" style={{ position: 'absolute', left: '-9999px' }}>What kind of business is it?</label>
+                                        <input
+                                            id="other-business"
+                                            className="input-field"
+                                            autoFocus
+                                            value={otherText}
+                                            onChange={(e) => setOtherText(e.target.value)}
+                                            placeholder="What kind of business? e.g. bakery, hotel, garage"
+                                            style={{ flex: '1 1 240px' }}
+                                        />
+                                        <button type="submit" className="btn-primary" disabled={!otherText.trim()} style={{ padding: '0.75rem 1.25rem' }}>
+                                            Fill in appliances
+                                        </button>
+                                    </form>
+                                )}
+                                {otherOpen && otherResult && (
+                                    <div style={{ fontSize: '0.85rem', marginTop: '0.6rem', color: otherResult.matched ? 'var(--color-text-muted)' : '#fbbf24' }}>
+                                        {otherResult.matched
+                                            ? <>Typical appliances for <strong style={{ color: 'white' }}>{otherResult.preset.label.toLowerCase()}</strong>, based on “{otherResult.text}”. Adjust any of them below.</>
+                                            : <>We don’t have a profile for “{otherResult.text}” yet, so we started with a general small business. Add, remove or adjust the appliances below.</>}
+                                    </div>
+                                )}
+                                {!(otherOpen && otherResult) && (
+                                    <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)', marginTop: '0.4rem' }}>
+                                        {userType === 'sme' ? 'Fills in typical appliances. Not listed? Choose Other and type your business.' : 'Fills in typical appliances. You can change any of them below.'}
+                                    </div>
+                                )}
                             </div>
-                            {(activePreset || modifiedPreset) && (
+                            {!otherOpen && (activePreset || modifiedPreset) && (
                                 <div style={{ marginTop: '-1rem', marginBottom: '1.5rem', fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>
                                     {activePreset
                                         ? <>Profile loaded: <strong style={{ color: 'white' }}>{activePreset.label}</strong> ({appliances.length} appliances, highlighted below). Add or remove items to adjust.</>

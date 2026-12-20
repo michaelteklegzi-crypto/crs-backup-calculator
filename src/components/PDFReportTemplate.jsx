@@ -61,6 +61,7 @@ const PDFReportTemplate = ({ reportId, systemSize, financials, hourlyData, clien
                 <div style={{ textAlign: 'right' }}>
                     <div style={{ fontSize: '14px', color: colors.mutedText, marginBottom: '4px' }}>Prepared For:</div>
                     <div style={{ fontSize: '18px', fontWeight: 700, color: colors.slateText }}>{clientName}</div>
+                    {config?.propertyType && <div style={{ fontSize: '13px', color: colors.mutedText, marginTop: '2px', textTransform: 'capitalize' }}>{config.propertyType}</div>}
                     <div style={{ fontSize: '14px', color: colors.mutedText, marginTop: '4px' }}>{quote?.issuedAt ? new Date(quote.issuedAt).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }) : todayDate}</div>
                     {quote?.number && <div style={{ fontSize: '12px', color: colors.mutedText, marginTop: '4px' }}>Quote {quote.number}</div>}
                     {includeFinance && quote?.validUntil && <div style={{ fontSize: '12px', color: colors.mutedText }}>Valid until {new Date(quote.validUntil).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}</div>}

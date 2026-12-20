@@ -867,7 +867,12 @@ https://crs-worldwide.com
                                                     {lead.proposals?.length > 0 && (
                                                         <div style={{ marginTop: '1.5rem', paddingTop: '1rem', borderTop: '1px solid rgba(255,255,255,0.05)' }}>
                                                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
-                                                                <h4 style={{ color: '#cbd5e1', fontSize: '0.9rem', textTransform: 'uppercase', margin: 0 }}>System Design</h4>
+                                                                <h4 style={{ color: '#cbd5e1', fontSize: '0.9rem', textTransform: 'uppercase', margin: 0 }}>
+                                                                    System Design
+                                                                    {lead.proposals[0].analysis_json?.config?.propertyType && (
+                                                                        <span style={{ textTransform: 'none', fontWeight: 400, color: '#94a3b8', marginLeft: '0.5rem' }}>· {lead.proposals[0].analysis_json.config.propertyType}</span>
+                                                                    )}
+                                                                </h4>
                                                                 {editingProposal === lead.proposals[0].id ? (
                                                                     <div style={{ display: 'flex', gap: '0.5rem' }}>
                                                                         <button onClick={() => recalculateAndSaveProposal(lead.proposals[0])} style={{ padding: '4px 12px', background: 'rgba(16,185,129,0.2)', border: '1px solid rgba(16,185,129,0.3)', borderRadius: '4px', color: '#10b981', fontSize: '0.75rem', fontWeight: 600, cursor: 'pointer' }}>Recalculate & Save</button>

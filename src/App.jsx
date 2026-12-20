@@ -105,6 +105,8 @@ function App() {
     };
 
     const [appliances, setAppliances] = useState(Array.isArray(savedDesign?.appliances) ? savedDesign.appliances : []);
+    // Home or business type the customer chose or typed (e.g. "3-bedroom villa", "bakery"); shown to staff and on the report.
+    const [propertyType, setPropertyType] = useState(savedDesign?.propertyType || '');
     const keepSavedAppliances = React.useRef(Array.isArray(savedDesign?.appliances) && savedDesign.appliances.length > 0);
     const [outageHours, setOutageHours] = useState(savedDesign?.outageHours ?? 4);
     const [phase, setPhase] = useState(savedDesign?.phase || 'unknown'); // '1-phase' | '3-phase' | 'unknown'
@@ -168,9 +170,9 @@ function App() {
     // Remember the design in this browser
     useEffect(() => {
         try {
-            localStorage.setItem(DESIGN_KEY, JSON.stringify({ userType, appliances, outageHours, outageDaysPerWeek, outageStartHour, outagePatternKnown, localPrices, phase, systemType, site, savedAt: new Date().toISOString() }));
+            localStorage.setItem(DESIGN_KEY, JSON.stringify({ userType, appliances, outageHours, outageDaysPerWeek, outageStartHour, outagePatternKnown, localPrices, phase, systemType, site, propertyType, savedAt: new Date().toISOString() }));
         } catch (e) { /* storage full or blocked: not critical */ }
-    }, [userType, appliances, outageHours, outageDaysPerWeek, outageStartHour, outagePatternKnown, localPrices, phase, systemType, site]);
+    }, [userType, appliances, outageHours, outageDaysPerWeek, outageStartHour, outagePatternKnown, localPrices, phase, systemType, site, propertyType]);
 
     // Steps are mirrored in the address (#/design, #/results) so the browser Back button works
     const setStep = React.useCallback((next) => {
@@ -244,6 +246,7 @@ function App() {
                 pricedConstants: priced,
                 config: {
                     appliances: appliances.map(a => ({ name: a.name, watts: a.watts, hours: a.hours, quantity: a.quantity, dutyCycle: a.dutyCycle ?? 1, surgeFactor: a.surgeFactor, backup: a.backup })),
+                    propertyType: propertyType || null,
                     outageHours: hours,
                     outageDaysPerWeek: days,
                     outageStartHour: outagePatternKnown ? outageStartHour : null,
@@ -812,6 +815,7 @@ function App() {
                         <div style={{ width: '100%' }}>
                             <GuidedCalculator
                                 userType={userType}
+                                setPropertyType={setPropertyType}
                                 appliances={appliances}
                                 setAppliances={setAppliances}
                                 outageHours={outageHours}
