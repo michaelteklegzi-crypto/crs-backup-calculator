@@ -108,8 +108,37 @@ function safeRedirect(req, url) {
     } catch { return undefined; }
 }
 
+// GET /api/staff: setup self-check. Reports which piece is missing, never the key itself.
+async function setupCheck() {
+    const key = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+    const out = {
+        serviceKey: !key ? 'missing' : key.startsWith('sb_secret_') ? 'secret key (sb_secret_)' : key.startsWith('eyJ') ? 'legacy service_role key' : key.startsWith('sb_publishable_') ? 'WRONG: this is the publishable key' : 'unrecognised format',
+        supabaseUrl: SUPABASE_URL.replace(/^https:\/\//, '')
+    };
+    if (!key) return out;
+    const sb = freshClient();
+    try {
+        const { data, error } = await sb.auth.admin.listUsers({ page: 1, perPage: 200 });
+        if (error) out.users = `error: ${error.message}`;
+        else {
+            const roles = data.users.map((u) => String(u.app_metadata?.role ?? '').toLowerCase());
+            out.users = `ok (${data.users.length} accounts, ${roles.filter((r) => r === 'admin').length} admin, ${roles.filter((r) => r === 'field').length} field)`;
+        }
+    } catch (e) { out.users = `error: ${e.message}`; }
+    for (const t of ['staff_requests', 'staff_otp_requests']) {
+        try {
+            const { error } = await sb.from(t).select('id', { head: true, count: 'exact' });
+            out[t] = error ? `error: ${error.message}` : 'ok';
+        } catch (e) { out[t] = `error: ${e.message}`; }
+    }
+    return out;
+}
+
 export default async function handler(req, res) {
     res.setHeader('Cache-Control', 'no-store');
+    if (req.method === 'GET') {
+        try { return res.status(200).json(await setupCheck()); } catch (e) { return res.status(200).json({ error: e.message }); }
+    }
     if (req.method !== 'POST') return res.status(405).json({ error: 'Use POST.' });
     const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
     try {
@@ -132,7 +161,7 @@ export default async function handler(req, res) {
         }
     } catch (e) {
         const status = e instanceof core.StaffError ? e.status : 500;
-        if (status === 500) console.error('staff api', e);
-        return res.status(status).json({ error: status === 500 ? 'Something went wrong on the server. Try again in a minute.' : e.message });
+        if (status >= 500) console.error('staff api', body.action, e);
+        return res.status(status).json({ error: status === 500 ? 'Something went wrong on the server. Try again in a minute.' : e.message, ...(status === 500 ? { detail: String(e.message || '').slice(0, 200) } : {}) });
     }
 }

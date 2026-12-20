@@ -335,7 +335,7 @@ function App() {
     const staffApi = async (payload) => {
         const res = await fetch('/api/staff', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
         const body = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(body.error || 'Something went wrong. Try again in a minute.');
+        if (!res.ok) throw new Error((body.error || 'Something went wrong. Try again in a minute.') + (body.detail ? ` Details: ${body.detail}` : ''));
         return body;
     };
     const goLoginMode = (mode) => {
