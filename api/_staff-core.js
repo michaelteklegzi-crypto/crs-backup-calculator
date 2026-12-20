@@ -1,9 +1,10 @@
 /**
  * Staff access rules, kept free of Vercel and Supabase specifics so they can be unit-tested.
  *
- * Field officers never receive codes themselves. When an officer needs one, the app has
- * Supabase email a one-time code (OTP) to the admin's registered email. The officer asks
- * the admin for it, which is the admin's approval:
+ * Field officers never receive codes themselves. When an officer needs one, the app creates a
+ * 6-digit code that the admin sees in the portal's Staff tab, and also asks Supabase to email a
+ * one-time code (OTP) to the admin's registered email. Either code works. The officer asks the
+ * admin for it, which is the admin's approval:
  *   - new officer:     request access (name, email, password) -> enter the admin's code -> account active
  *   - forgot password: request a reset -> enter the admin's code + new password -> sign in with it
  * Only the most recent request can use the admin's latest code, because each new code replaces the last.
@@ -14,7 +15,8 @@
  *   otp:   { send(adminEmail), verify(adminEmail, code) -> boolean },
  *   store: { insertRequest, listRequests, getRequest, pendingRequestFor(userId), updateRequest, countPendingRequests,
  *            insertOtp(row), latestOtp(), countOtpSince(userId, iso), updateOtp(id, patch), listOpenOtp(nowIso) },
- *   now: () => Date
+ *   now: () => Date,
+ *   randomCode: () => '123456'
  * }
  */
 
@@ -55,19 +57,16 @@ async function issueOtp(deps, user, kind) {
     }
     const admins = await adminEmails(deps);
     if (!admins.length) throw new StaffError(503, 'No admin account is set up to receive codes.');
-    try {
-        await Promise.all(admins.map((a) => deps.otp.send(a)));
-    } catch (e) {
-        throw new StaffError(429, /seconds|rate/i.test(e.message || '')
-            ? 'A code was sent very recently. Wait a minute and try again.'
-            : 'The code email could not be sent. Try again in a few minutes.');
-    }
+    // The email is a convenience: the code in the Staff tab works even if the email never arrives.
+    let emailed = true;
+    await Promise.all(admins.map((a) => deps.otp.send(a))).catch(() => { emailed = false; });
     const previous = await deps.store.latestOtp();
     if (previous && !previous.used_at) await deps.store.updateOtp(previous.id, { used_at: now.toISOString(), outcome: 'replaced by a newer code' });
     await deps.store.insertOtp({
-        user_id: user.id, email: norm(user.email), kind, attempts: 0,
+        user_id: user.id, email: norm(user.email), kind, attempts: 0, code: deps.randomCode(),
         created_at: now.toISOString(), expires_at: new Date(now.getTime() + OTP_MINUTES * 60e3).toISOString()
     });
+    return { emailed };
 }
 
 // Check the officer's code against the admin's latest code. Returns the OTP row on success.
@@ -78,8 +77,8 @@ async function useOtp(deps, user, kind, code) {
     if (!entry || entry.user_id !== user.id || entry.kind !== kind || entry.used_at
         || new Date(entry.expires_at) <= now || entry.attempts >= MAX_ATTEMPTS) throw wrong;
     code = String(code || '').replace(/\s/g, '');
-    let ok = false;
-    if (/^\d{6,10}$/.test(code)) {
+    let ok = !!entry.code && code === entry.code;
+    if (!ok && /^\d{6,10}$/.test(code)) {
         for (const a of await adminEmails(deps)) {
             if (await deps.otp.verify(a, code)) { ok = true; break; }
         }
@@ -181,7 +180,7 @@ export async function overview(deps) {
             .map((u) => ({ id: u.id, email: u.email, name: u.user_metadata?.full_name || '', role: roleOf(u), lastSignIn: u.last_sign_in_at || null }))
             .sort((a, b) => (a.role === b.role ? a.email.localeCompare(b.email) : a.role === 'admin' ? -1 : 1)),
         pending: requests.filter((r) => r.status === 'pending'),
-        waiting: open.map((o) => ({ id: o.id, email: o.email, kind: o.kind, sentAt: o.created_at, expiresAt: o.expires_at }))
+        waiting: open.map((o) => ({ id: o.id, email: o.email, kind: o.kind, code: o.code || null, sentAt: o.created_at, expiresAt: o.expires_at }))
     };
 }
 

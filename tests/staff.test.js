@@ -11,11 +11,14 @@ function fakeDeps() {
     ];
     const requests = [], otps = [], passwords = {}, adminResets = [], inbox = {};
     let nextCode = 100000;
+    let ownCode = 500000;
+    let emailWorks = true;
     return {
-        state: { userList, requests, otps, passwords, adminResets, inbox, tick: (ms) => { t = new Date(t.getTime() + ms); } },
+        state: { userList, requests, otps, passwords, adminResets, inbox, tick: (ms) => { t = new Date(t.getTime() + ms); }, breakEmail: () => { emailWorks = false; } },
         now: () => t,
+        randomCode: () => String(++ownCode),
         otp: {
-            send: async (email) => { inbox[email] = String(++nextCode); },
+            send: async (email) => { if (!emailWorks) throw new Error('535 authentication failed'); inbox[email] = String(++nextCode); },
             verify: async (email, code) => { const ok = inbox[email] === code; if (ok) delete inbox[email]; return ok; }
         },
         users: {
@@ -126,6 +129,30 @@ describe('field officer password change with the admin\u2019s code', () => {
         expect(await core.requestReset(d, { email: ADMIN })).toEqual({ ok: true, kind: 'link' });
         expect(d.state.adminResets).toEqual([ADMIN]);
         await expect(core.requestReset(d, { email: 'nobody@example.com' })).rejects.toThrow(/No staff account/);
+    });
+});
+
+describe('codes in the Staff tab', () => {
+    it('work when the email never arrives, and show only in the admin overview', async () => {
+        const d = fakeDeps();
+        d.state.breakEmail();
+        await core.requestAccess(d, { name: 'New', email: 'new@example.com', password: 'longenough' });
+        expect(d.state.inbox).toEqual({});
+        const o = await core.overview(d);
+        const code = o.waiting[0].code;
+        expect(code).toMatch(/^\d{6}$/);
+        await core.activate(d, { email: 'new@example.com', code });
+        expect(d.state.userList.find((u) => u.email === 'new@example.com').app_metadata.role).toBe('field');
+    });
+
+    it('either the emailed code or the Staff-tab code works, once', async () => {
+        const d = fakeDeps();
+        await core.requestReset(d, { email: 'field@example.com' });
+        const tabCode = (await core.overview(d)).waiting[0].code;
+        expect(tabCode).not.toBe(d.state.inbox[ADMIN]);
+        await core.completeReset(d, { email: 'field@example.com', code: tabCode, password: 'brandnew99' });
+        expect(d.state.passwords.field1).toBe('brandnew99');
+        await expect(core.completeReset(d, { email: 'field@example.com', code: tabCode, password: 'again12345' })).rejects.toThrow();
     });
 });
 

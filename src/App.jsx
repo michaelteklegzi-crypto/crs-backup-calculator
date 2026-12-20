@@ -989,7 +989,7 @@ function App() {
                             {loginMode === 'activate' ? (
                             <form onSubmit={handleActivate} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
                                 <div style={{ fontSize: '0.9rem', color: '#cbd5e1' }}>
-                                    A one-time code has been sent to the admin’s email. Ask the admin for it and enter it here to activate your account. The code expires in 1 hour.
+                                    The admin has received a one-time code for you. Ask the admin for it and enter it here to activate your account. The code expires in 1 hour.
                                 </div>
                                 <div>
                                     <label className="label">Email</label>
@@ -1017,7 +1017,7 @@ function App() {
                             ) : loginMode === 'code' ? (
                             <form onSubmit={handleCodeSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
                                 <div style={{ fontSize: '0.9rem', color: '#cbd5e1' }}>
-                                    A one-time code has been sent to the admin’s email. Ask the admin for it, then enter it here with your new password. The code expires in 1 hour.
+                                    The admin has received a one-time code for you. Ask the admin for it, then enter it here with your new password. The code expires in 1 hour.
                                 </div>
                                 <div>
                                     <label className="label">Code from the admin</label>
