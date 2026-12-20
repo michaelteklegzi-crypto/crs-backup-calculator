@@ -13,6 +13,8 @@ const AdvisoryModal = ({ isOpen, onClose, mode = 'report', userType, results, on
         company: '',
         preferredTime: ''
     });
+    // What the PDF report should contain: 'full' (technical + financial) or 'technical'
+    const [reportScope, setReportScope] = useState('full');
 
     useEffect(() => {
         if (isOpen) {
@@ -57,7 +59,7 @@ const AdvisoryModal = ({ isOpen, onClose, mode = 'report', userType, results, on
                     system_size_battery_kwh: results.systemSize?.recommended?.batteryKwh || 0,
                     system_size_inverter_kw: results.systemSize?.recommended?.inverterKw || 0,
                     total_capex: results.financials?.capexSolar || 0,
-                    analysis_json: results
+                    analysis_json: { ...results, reportScope }
                 }]);
                 
                 if (propError) console.error("Error saving proposal snapshot:", propError);
@@ -208,6 +210,25 @@ const AdvisoryModal = ({ isOpen, onClose, mode = 'report', userType, results, on
                                     />
                                 </div>
                             </div>
+
+                            {isReport && (
+                                <fieldset style={{ border: '1px solid var(--color-border-glass)', borderRadius: '10px', padding: '0.75rem 1rem', margin: 0 }}>
+                                    <legend className="label" style={{ padding: '0 0.4rem' }}>What should the report include?</legend>
+                                    {[
+                                        ['full', 'Technical and financial', 'System design plus price, savings and payback'],
+                                        ['technical', 'Technical only', 'System design and sizing, without prices']
+                                    ].map(([value, title, hint]) => (
+                                        <label key={value} style={{ display: 'flex', gap: '0.6rem', alignItems: 'flex-start', padding: '0.4rem 0', cursor: 'pointer' }}>
+                                            <input type="radio" name="reportScope" value={value} checked={reportScope === value}
+                                                onChange={() => setReportScope(value)} style={{ marginTop: '0.25rem', accentColor: 'var(--color-primary)' }} />
+                                            <span>
+                                                <span style={{ color: 'white', fontSize: '0.95rem' }}>{title}</span>
+                                                <span style={{ display: 'block', color: '#94a3b8', fontSize: '0.8rem' }}>{hint}</span>
+                                            </span>
+                                        </label>
+                                    ))}
+                                </fieldset>
+                            )}
 
                             {!isReport && (
                                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>

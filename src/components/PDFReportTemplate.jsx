@@ -5,7 +5,8 @@ import {
 } from 'recharts';
 import { ShieldCheck, Zap, Battery, Sun, DollarSign, Activity, CheckCircle, Info, AlertTriangle } from 'lucide-react';
 
-const PDFReportTemplate = ({ reportId, systemSize, financials, hourlyData, clientName = "Valued Client", userType, outageHours, quote, config, currency }) => {
+// includeFinance=false gives a technical-only report: no prices, savings or price validity.
+const PDFReportTemplate = ({ reportId, systemSize, financials, hourlyData, clientName = "Valued Client", userType, outageHours, quote, config, currency, includeFinance = true }) => {
     
     // Safety check
     if (!systemSize || !financials) return <div id={reportId}>Invalid Configuration</div>;
@@ -53,7 +54,7 @@ const PDFReportTemplate = ({ reportId, systemSize, financials, hourlyData, clien
                             CLIMATE RESILIENCE SOLUTIONS (CRS)
                         </h1>
                         <div style={{ fontSize: '14px', color: colors.mutedText, marginTop: '4px', letterSpacing: '1px', textTransform: 'uppercase' }}>
-                            Power Architecture & Engineering Feasibility Report
+                            {includeFinance ? 'Power Architecture & Engineering Feasibility Report' : 'Power Architecture & Technical Design Report'}
                         </div>
                     </div>
                 </div>
@@ -62,12 +63,13 @@ const PDFReportTemplate = ({ reportId, systemSize, financials, hourlyData, clien
                     <div style={{ fontSize: '18px', fontWeight: 700, color: colors.slateText }}>{clientName}</div>
                     <div style={{ fontSize: '14px', color: colors.mutedText, marginTop: '4px' }}>{quote?.issuedAt ? new Date(quote.issuedAt).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }) : todayDate}</div>
                     {quote?.number && <div style={{ fontSize: '12px', color: colors.mutedText, marginTop: '4px' }}>Quote {quote.number}</div>}
-                    {quote?.validUntil && <div style={{ fontSize: '12px', color: colors.mutedText }}>Valid until {new Date(quote.validUntil).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}</div>}
+                    {includeFinance && quote?.validUntil && <div style={{ fontSize: '12px', color: colors.mutedText }}>Valid until {new Date(quote.validUntil).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}</div>}
                 </div>
             </div>
 
             {/* ─── EXECUTIVE SUMMARY / FINANCIALS ────────────────────────── */}
             <div style={{ display: 'flex', gap: '20px', marginBottom: '30px' }}>
+                {includeFinance && (
                 <div style={{ flex: '1', background: colors.bgBox, border: `1px solid ${colors.border}`, borderRadius: '12px', padding: '24px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: colors.secondary, marginBottom: '16px' }}>
                         <DollarSign size={24} />
@@ -82,7 +84,9 @@ const PDFReportTemplate = ({ reportId, systemSize, financials, hourlyData, clien
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', borderTop: `1px solid ${colors.border}`, paddingTop: '16px' }}>
                         <div>
                             <div style={{ fontSize: '12px', color: colors.mutedText }}>Projected ROI Period</div>
-                            <div style={{ fontSize: '20px', fontWeight: 700, color: colors.primary }}>{financials.roiYears === 0 ? 'Immediate' : `${financials.roiYears} Years`}</div>
+                            {financials.roiYears === 0
+                                ? <div style={{ fontSize: '15px', fontWeight: 700, color: colors.primary, lineHeight: 1.3 }}>Lower upfront cost than a generator</div>
+                                : <div style={{ fontSize: '20px', fontWeight: 700, color: colors.primary }}>{financials.roiYears} Years</div>}
                         </div>
                         <div>
                             <div style={{ fontSize: '12px', color: colors.mutedText }}>Estimated Annual Utility Offset</div>
@@ -94,6 +98,7 @@ const PDFReportTemplate = ({ reportId, systemSize, financials, hourlyData, clien
                         </div>
                     </div>
                 </div>
+                )}
 
                 {/* MODELED PARAMETERS */}
                 <div style={{ flex: '1', display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -304,8 +309,9 @@ const PDFReportTemplate = ({ reportId, systemSize, financials, hourlyData, clien
                     {systemSize?.systemType === 'battery_only' ? 'Battery-only system charged from the grid' : `Solar + battery; ${systemSize?.site?.name || 'Ethiopian average'} at ${systemSize?.site?.designPsh ?? systemSize?.site?.annualPsh ?? 5.5} sun h/day (NASA POWER)`}
                     {`; ${outageHours} h outages${config?.outageDaysPerWeek ? `, ${config.outageDaysPerWeek} days/week` : ''}`}
                     {systemSize?.pvEfficiency ? `; PV system efficiency ${Math.round(systemSize.pvEfficiency * 100)}%` : ''}
-                    {quote?.settings ? `; battery sized at ${Math.round((quote.settings.BATTERY_EOL_CAPACITY ?? 0.8) * 100)}% end-of-life capacity, DoD ${Math.round((quote.settings.DEPTH_OF_DISCHARGE ?? 0.9) * 100)}%; diesel ${Number(quote.settings.FUEL_PRICE_PER_LITER).toFixed(2)} ${quote.currency || 'ETB'}/L; grid ${Number(quote.settings.GRID_PRICE_PER_KWH).toFixed(2)} ${quote.currency || 'ETB'}/kWh${quote.currency === 'USD' && quote.etbPerUsd ? `; equipment converted at ${quote.etbPerUsd} ETB/USD (CBE rate incl. hedge)` : ''}` : ''}.
-                    {quote?.validUntil ? ` Prices depend on the exchange rate and are valid until ${new Date(quote.validUntil).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}.` : ''}
+                    {quote?.settings && includeFinance ? `; battery sized at ${Math.round((quote.settings.BATTERY_EOL_CAPACITY ?? 0.8) * 100)}% end-of-life capacity, DoD ${Math.round((quote.settings.DEPTH_OF_DISCHARGE ?? 0.9) * 100)}%; diesel ${Number(quote.settings.FUEL_PRICE_PER_LITER).toFixed(2)} ${quote.currency || 'ETB'}/L; grid ${Number(quote.settings.GRID_PRICE_PER_KWH).toFixed(2)} ${quote.currency || 'ETB'}/kWh${quote.currency === 'USD' && quote.etbPerUsd ? `; equipment converted at ${quote.etbPerUsd} ETB/USD (CBE rate incl. hedge)` : ''}` : ''}.
+                    {quote?.settings && !includeFinance ? ` Battery sized at ${Math.round((quote.settings.BATTERY_EOL_CAPACITY ?? 0.8) * 100)}% end-of-life capacity, DoD ${Math.round((quote.settings.DEPTH_OF_DISCHARGE ?? 0.9) * 100)}%. This technical report does not include prices; a priced quote is available on request.` : ''}
+                    {includeFinance && quote?.validUntil ? ` Prices depend on the exchange rate and are valid until ${new Date(quote.validUntil).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}.` : ''}
                     <br /><br />
                     <strong style={{ color: colors.slateText }}>Disclaimer:</strong> System performance projections are based on modeled load assumptions, 
                     irradiation estimates, inverter efficiency factors, and simulated operating conditions. Actual field performance may vary depending 
