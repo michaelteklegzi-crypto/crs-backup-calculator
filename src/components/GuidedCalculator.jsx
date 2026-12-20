@@ -1,3 +1,4 @@
+import { PRESETS } from '../data/presets';
 import React, { useState, useEffect } from 'react';
 import SiteLocationPicker from './SiteLocationPicker';
 import {
@@ -70,19 +71,6 @@ const LOAD_CATEGORIES = {
                 { name: 'Coffee Grinder', watts: 400, hours: 2, dutyCycle: 1 }
             ]
         }
-    ]
-};
-
-const PRESETS = {
-    residential: [
-        { label: 'Small Apartment', loads: [{ name: 'LED Bulbs (Pack)', watts: 40, quantity: 1, hours: 5, dutyCycle: 1 }, { name: 'WiFi Router', watts: 10, quantity: 1, hours: 24, dutyCycle: 1 }, { name: 'Refrigerator', watts: 150, quantity: 1, hours: 24, dutyCycle: 0.3 }, { name: 'LCD TV', watts: 100, quantity: 1, hours: 4, dutyCycle: 1 }] },
-        { label: '3-Bedroom Villa', loads: [{ name: 'LED Bulbs (Pack)', watts: 100, quantity: 1, hours: 6, dutyCycle: 1 }, { name: 'WiFi Router', watts: 15, quantity: 1, hours: 24, dutyCycle: 1 }, { name: 'Refrigerator', watts: 200, quantity: 1, hours: 24, dutyCycle: 0.3 }, { name: 'LCD TV', watts: 150, quantity: 2, hours: 4, dutyCycle: 1 }, { name: 'Water Pump', watts: 750, quantity: 1, hours: 1, dutyCycle: 1 }, { name: 'Electric Kettle', watts: 2000, quantity: 1, hours: 0.5, dutyCycle: 1 }] },
-        { label: 'Big Villa (+5 Bedroom)', loads: [{ name: 'LED Bulbs (Pack)', watts: 200, quantity: 1, hours: 8, dutyCycle: 1 }, { name: 'WiFi Router', watts: 20, quantity: 2, hours: 24, dutyCycle: 1 }, { name: 'Refrigerator (Large)', watts: 250, quantity: 2, hours: 24, dutyCycle: 0.3 }, { name: 'LCD TV', watts: 150, quantity: 3, hours: 5, dutyCycle: 1 }, { name: 'Water Pump', watts: 1500, quantity: 1, hours: 1, dutyCycle: 1 }, { name: 'Electric Water Heater', watts: 2000, quantity: 2, hours: 2, dutyCycle: 1 }, { name: 'Electric Oven', watts: 3000, quantity: 1, hours: 1, dutyCycle: 1 }, { name: 'Washing Machine', watts: 800, quantity: 1, hours: 1, dutyCycle: 1 }, { name: 'Electric Kettle', watts: 2000, quantity: 1, hours: 0.5, dutyCycle: 1 }] }
-    ],
-    sme: [
-        { label: 'Small Office', loads: [{ name: 'Office Lighting', watts: 200, quantity: 1, hours: 9, dutyCycle: 1 }, { name: 'WiFi / Network', watts: 30, quantity: 1, hours: 24, dutyCycle: 1 }, { name: 'Laptop', watts: 65, quantity: 4, hours: 8, dutyCycle: 1 }, { name: 'Printer / Copier', watts: 300, quantity: 1, hours: 1, dutyCycle: 1 }] },
-        { label: 'Retail Shop', loads: [{ name: 'Office Lighting', watts: 300, quantity: 1, hours: 10, dutyCycle: 1 }, { name: 'POS Terminal', watts: 50, quantity: 1, hours: 10, dutyCycle: 1 }, { name: 'Security Camera System', watts: 40, quantity: 1, hours: 24, dutyCycle: 1 }] },
-        { label: 'Coffee Shop / Restaurant', loads: [{ name: 'Espresso Machine', watts: 3000, quantity: 1, hours: 4, dutyCycle: 1 }, { name: 'Coffee Grinder', watts: 400, quantity: 2, hours: 2, dutyCycle: 1 }, { name: 'Commercial Fridge', watts: 400, quantity: 2, hours: 24, dutyCycle: 0.3 }, { name: 'Shop Lighting', watts: 400, quantity: 1, hours: 10, dutyCycle: 1 }, { name: 'POS Terminal', watts: 50, quantity: 2, hours: 10, dutyCycle: 1 }, { name: 'Blender', watts: 1000, quantity: 1, hours: 1, dutyCycle: 1 }, { name: 'Sound System', watts: 100, quantity: 1, hours: 10, dutyCycle: 1 }] }
     ]
 };
 
@@ -220,34 +208,34 @@ const GuidedCalculator = ({ userType, appliances, setAppliances, outageHours, se
                                 </button>
                             </div>
 
-                            {/* Presets */}
-                            <div className="preset-row" style={{ display: 'flex', gap: '1rem', marginBottom: '2rem', overflowX: 'auto', paddingBottom: '0.5rem' }}>
-                                {PRESETS[userType].map((preset, i) => {
-                                    const selected = activePreset?.label === preset.label;
-                                    const modified = modifiedPreset?.label === preset.label;
-                                    return (
-                                        <button
-                                            key={i}
-                                            onClick={() => applyPreset(preset)}
-                                            aria-pressed={selected}
-                                            style={{
-                                                padding: '0.75rem 1.25rem', borderRadius: '2rem',
-                                                border: selected ? '2px solid var(--color-primary)' : modified ? '1px dashed var(--color-primary)' : '1px solid var(--color-border-glass)',
-                                                background: selected ? 'rgba(211, 47, 47, 0.18)' : 'rgba(255,255,255,0.03)',
-                                                color: selected || modified ? 'white' : 'var(--color-text-muted)',
-                                                fontWeight: selected ? 600 : 400,
-                                                fontSize: '0.85rem', whiteSpace: 'nowrap',
-                                                display: 'inline-flex', alignItems: 'center', gap: '0.4rem'
-                                            }}
-                                            className="hover:bg-white/5 hover:text-white hover:border-white/20 transition-all"
-                                        >
-                                            {selected ? <Check size={14} /> : '+'} {preset.label}
-                                        </button>
-                                    );
-                                })}
+                            {/* Property type: ready-made load profiles */}
+                            <div style={{ marginBottom: '2rem', maxWidth: '520px' }}>
+                                <label htmlFor="property-type" className="label" style={{ display: 'block', marginBottom: '0.5rem' }}>
+                                    {userType === 'sme' ? 'Type of business' : 'Type of home'}
+                                </label>
+                                <select
+                                    id="property-type"
+                                    className="input-field"
+                                    value={activePreset?.label || modifiedPreset?.label || ''}
+                                    onChange={(e) => {
+                                        const preset = PRESETS[userType].find(p => p.label === e.target.value);
+                                        if (preset) applyPreset(preset);
+                                    }}
+                                    style={{ width: '100%', cursor: 'pointer' }}
+                                >
+                                    <option value="" disabled style={{ background: '#0f172a' }}>
+                                        {userType === 'sme' ? 'Choose a business type…' : 'Choose a home type…'}
+                                    </option>
+                                    {PRESETS[userType].map(p => (
+                                        <option key={p.label} value={p.label} style={{ background: '#0f172a', color: 'white' }}>{p.label}</option>
+                                    ))}
+                                </select>
+                                <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)', marginTop: '0.4rem' }}>
+                                    Fills in typical appliances. You can change any of them below.
+                                </div>
                             </div>
                             {(activePreset || modifiedPreset) && (
-                                <div style={{ marginTop: '-1.25rem', marginBottom: '1.5rem', fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>
+                                <div style={{ marginTop: '-1rem', marginBottom: '1.5rem', fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>
                                     {activePreset
                                         ? <>Profile loaded: <strong style={{ color: 'white' }}>{activePreset.label}</strong> ({appliances.length} appliances, highlighted below). Add or remove items to adjust.</>
                                         : <>Based on <strong style={{ color: 'white' }}>{modifiedPreset.label}</strong>, with your changes ({appliances.length} appliances).</>}

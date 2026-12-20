@@ -138,8 +138,28 @@ const AdminPanel = ({ constants, onUpdate, isOpen, onClose, applianceCatalog, fe
     const [editOutageHours, setEditOutageHours] = useState(4);
     const [editPhase, setEditPhase] = useState('single');
 
+    // Report contents per lead: 'full' (technical + financial) or 'technical'. Defaults to what the customer chose.
+    const [reportScopes, setReportScopes] = useState({});
+    const [renderingScope, setRenderingScope] = useState('full');
+    const scopeFor = (lead) => reportScopes[lead.id] || lead.proposals?.[0]?.analysis_json?.reportScope || 'full';
+    const ReportScopeSelect = ({ lead }) => (
+        <select
+            className="input-field"
+            value={scopeFor(lead)}
+            onClick={(e) => e.stopPropagation()}
+            onChange={(e) => setReportScopes(prev => ({ ...prev, [lead.id]: e.target.value }))}
+            aria-label="Report contents"
+            style={{ width: 'auto', padding: '0.6rem 0.8rem', cursor: 'pointer' }}
+        >
+            <option value="full" style={{ background: '#0f172a' }}>Technical + financial report</option>
+            <option value="technical" style={{ background: '#0f172a' }}>Technical report only</option>
+        </select>
+    );
+
     const handleSendReport = async (lead) => {
         const proposal = lead.proposals?.[0];
+        const scope = scopeFor(lead);
+        setRenderingScope(scope);
         console.log('[PDF] Lead:', lead);
         console.log('[PDF] Proposal:', proposal);
         console.log('[PDF] analysis_json:', proposal?.analysis_json);
@@ -180,9 +200,11 @@ const AdminPanel = ({ constants, onUpdate, isOpen, onClose, applianceCatalog, fe
 Thank you for requesting a power architecture report from Climate Resilience Solutions (CRS).
 
 After analyzing your electrical parameters, we have engineered a custom solution designed to secure your energy independence and reduce reliance on grid and diesel power.
-Please find your personalized Technical Proposal attached to this email as a PDF.
+${scope === 'technical'
+    ? 'Please find your technical design report attached to this email as a PDF. It covers the system design and sizing; we can send a priced quote whenever you need one.'
+    : 'Please find your personalized Technical Proposal, including pricing and savings, attached to this email as a PDF.'}
 
-Let us know when you would like to schedule a consultation to discuss installation timelines and financing pathways!
+Let us know when you would like to schedule a consultation to discuss installation timelines${scope === 'technical' ? '' : ' and financing pathways'}!
 
 Best regards,
 
@@ -939,7 +961,8 @@ https://crs-worldwide.com
 
                                                     {/* Actions Panel */}
                                                     {lead.proposals?.length > 0 && (
-                                                        <div style={{ marginTop: '1.5rem', paddingTop: '1rem', borderTop: '1px solid rgba(255,255,255,0.05)', display: 'flex', gap: '1rem' }}>
+                                                        <div style={{ marginTop: '1.5rem', paddingTop: '1rem', borderTop: '1px solid rgba(255,255,255,0.05)', display: 'flex', gap: '1rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                                                            <ReportScopeSelect lead={lead} />
                                                             <button
                                                                 onClick={(e) => { e.stopPropagation(); setPreviewReportLead(lead); }}
                                                                 className="btn-primary"
@@ -1361,6 +1384,7 @@ https://crs-worldwide.com
                     <div style={{ position: 'sticky',  padding: '1rem', background: 'rgba(15, 23, 42, 0.95)', borderBottom: '1px solid var(--color-border-glass)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', zIndex: 10001 }}>
                         <div style={{ color: 'white', fontWeight: 600 }}>Preview: {previewReportLead.name}'s Report</div>
                         <div style={{ display: 'flex', gap: '1rem' }}>
+                            <ReportScopeSelect lead={previewReportLead} />
                             <button onClick={() => { handleSendReport(previewReportLead); setPreviewReportLead(null); }} className="btn-primary">Send This Report</button>
                             <button onClick={() => setPreviewReportLead(null)} className="btn-icon-only"><X size={24} color="white" /></button>
                         </div>
@@ -1404,6 +1428,7 @@ https://crs-worldwide.com
                         quote={renderingReportForLead.proposals[0].analysis_json.quote}
                         currency={renderingReportForLead.proposals[0].analysis_json.currency}
                         config={renderingReportForLead.proposals[0].analysis_json.config}
+                        includeFinance={renderingScope !== 'technical'}
                     />
                 </div>
             )}
