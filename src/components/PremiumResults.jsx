@@ -531,7 +531,9 @@ const PremiumResults = ({ systemSize, financials, comparisonData, hourlyData, ho
                             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1rem' }}>
                                 <div>
                                     <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>Projected ROI</div>
-                                    <div style={{ fontSize: '1.25rem', fontWeight: 700, color: 'white' }}>{financials.roiYears === 0 ? 'Immediate' : `${financials.roiYears} Years`}</div>
+                                    {financials.roiYears === 0
+                                        ? <div style={{ fontSize: '1rem', fontWeight: 700, color: 'white', lineHeight: 1.3 }}>Lower upfront cost than a generator</div>
+                                        : <div style={{ fontSize: '1.25rem', fontWeight: 700, color: 'white' }}>{financials.roiYears} Years</div>}
                                     {financials.irr != null && (
                                         <div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>Return on the extra cost: {Math.round(financials.irr * 100)}%/yr</div>
                                     )}
