@@ -14,6 +14,7 @@
  * must show {{ .Token }} (see README).
  */
 import { createClient } from '@supabase/supabase-js';
+import { randomInt } from 'node:crypto';
 import * as core from './_staff-core.js';
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || 'https://sgujhtscljahoagparmc.supabase.co';
@@ -71,7 +72,12 @@ function makeDeps(sb) {
         },
         async updateRequest(id, patch) { check(await sb.from('staff_requests').update(patch).eq('id', id)); },
         countPendingRequests: () => count(sb.from('staff_requests').select('id', { count: 'exact', head: true }).eq('status', 'pending')),
-        async insertOtp(row) { check(await sb.from('staff_otp_requests').insert(row)); },
+        async insertOtp(row) {
+            let r = await sb.from('staff_otp_requests').insert(row);
+            // Before the 20261220 migration there is no code column: keep working with email codes only.
+            if (r.error && /code/i.test(r.error.message || '')) { const { code, ...rest } = row; r = await sb.from('staff_otp_requests').insert(rest); }
+            check(r);
+        },
         async latestOtp() { return check(await sb.from('staff_otp_requests').select('*').order('created_at', { ascending: false }).limit(1).maybeSingle()); },
         countOtpSince: (userId, iso) => count(sb.from('staff_otp_requests').select('id', { count: 'exact', head: true }).eq('user_id', userId).gte('created_at', iso)),
         async updateOtp(id, patch) { check(await sb.from('staff_otp_requests').update(patch).eq('id', id)); },
@@ -89,7 +95,7 @@ function makeDeps(sb) {
             return !error && !!data?.user;
         }
     };
-    return { users, store, otp, now: () => new Date() };
+    return { users, store, otp, now: () => new Date(), randomCode: () => String(randomInt(0, 1e6)).padStart(6, '0') };
 }
 
 async function requireAdmin(sb, req) {
@@ -125,6 +131,10 @@ async function setupCheck() {
             out.users = `ok (${data.users.length} accounts, ${roles.filter((r) => r === 'admin').length} admin, ${roles.filter((r) => r === 'field').length} field)`;
         }
     } catch (e) { out.users = `error: ${e.message}`; }
+    try {
+        const { error } = await sb.from('staff_otp_requests').select('code', { head: true, count: 'exact' });
+        out.codeColumn = error ? `missing: run supabase/migrations/20261220_staff_codes.sql` : 'ok';
+    } catch (e) { out.codeColumn = `error: ${e.message}`; }
     for (const t of ['staff_requests', 'staff_otp_requests']) {
         try {
             const { error } = await sb.from(t).select('id', { head: true, count: 'exact' });

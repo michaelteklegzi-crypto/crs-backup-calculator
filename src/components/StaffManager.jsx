@@ -52,12 +52,15 @@ export default function StaffManager({ currentUser }) {
                 <>
                     <div style={card}>
                         <h4 style={{ color: 'white', margin: '0 0 0.25rem', display: 'flex', gap: '0.5rem', alignItems: 'center' }}><KeyRound size={16} /> Codes waiting to be used</h4>
-                        <div style={muted}>Each code is in your email. Give it to the officer only if you approve. Only the newest code works, and it expires after 1 hour.</div>
+                        <div style={muted}>Give the code to the officer only if you approve. The same request is also emailed to you; either code works. Only the newest request works, and it expires after 1 hour.</div>
                         {data.waiting.length === 0 && <div style={{ ...muted, paddingTop: '0.85rem' }}>Nothing waiting.</div>}
                         {data.waiting.map((w) => (
                             <div key={w.id} style={row}>
                                 <div><div style={{ color: 'white' }}>{w.email}</div><div style={muted}>{w.kind === 'activate' ? 'First sign-in (new account)' : 'Password change'} · sent {when(w.sentAt)}</div></div>
-                                <div style={muted}>Expires in {minutesLeft(w.expiresAt)} min</div>
+                                <div style={{ textAlign: 'right' }}>
+                                    {w.code && <div style={{ fontSize: '1.5rem', letterSpacing: '0.25em', color: '#facc15', fontWeight: 700 }}>{w.code}</div>}
+                                    <div style={muted}>Expires in {minutesLeft(w.expiresAt)} min</div>
+                                </div>
                             </div>
                         ))}
                     </div>
