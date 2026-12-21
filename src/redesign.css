@@ -213,28 +213,28 @@
 .rd-why h3 { font-size: 19px; font-weight: 700; margin: 12px 0 6px; }
 .rd-why p { font-size: 16px; color: var(--muted); }
 
-/* Street scene animation: neighbours go dark at 18:00, the CRS house stays lit */
-.rd .wn { fill: #F2B33D; animation: rd-wn 9s infinite; }
-@keyframes rd-wn { 0%,40% { fill: #F2B33D; opacity: .85 } 41% { opacity: .25 } 42% { opacity: .8 } 43%,92% { fill: #1C2C37; opacity: 1 } 96%,100% { fill: #F2B33D; opacity: .85 } }
-.rd .wh { fill: #F2B33D; }
-.rd .hglow { animation: rd-hg 9s infinite; }
-@keyframes rd-hg { 0%,40% { opacity: .35 } 46%,92% { opacity: 1 } 100% { opacity: .35 } }
-.rd .lamp { animation: rd-lamp 9s infinite; }
-@keyframes rd-lamp { 0%,40% { opacity: 1 } 41% { opacity: .2 } 42% { opacity: .9 } 43%,92% { opacity: 0 } 96%,100% { opacity: 1 } }
-.rd .wire { animation: rd-wire 9s infinite; }
-@keyframes rd-wire { 0%,40% { stroke: #7C8D92 } 43%,92% { stroke: #33454F } 100% { stroke: #7C8D92 } }
-.rd .led { fill: #5B6B70; animation: rd-led 9s infinite; }
-@keyframes rd-led { 0%,41% { fill: #5B6B70 } 43%,92% { fill: #3FBF7F } 100% { fill: #5B6B70 } }
-.rd .ledring { opacity: 0; animation: rd-ring 9s infinite; transform-origin: 401px 342px; transform-box: view-box; }
-@keyframes rd-ring { 0%,42% { opacity: 0; transform: scale(.5) } 50% { opacity: .9; transform: scale(1) } 58%,100% { opacity: 0; transform: scale(1.5) } }
-.rd .chipA { animation: rd-ca 9s infinite; }
-.rd .chipB { animation: rd-cb 9s infinite; }
-@keyframes rd-ca { 0%,40% { opacity: 1 } 42%,94% { opacity: 0 } 97%,100% { opacity: 1 } }
-@keyframes rd-cb { 0%,41% { opacity: 0 } 44%,92% { opacity: 1 } 95%,100% { opacity: 0 } }
+/* Street scene: states set by StreetScene.jsx (is-flicker, is-off); CSS only fades */
+.rd-scene .wn { fill: #F2B33D; opacity: .85; transition: fill .25s ease, opacity .25s ease; }
+.rd-scene.is-flicker .wn { opacity: .25; transition-duration: .06s; }
+.rd-scene.is-off .wn { fill: #1C2C37; opacity: 1; }
+.rd-scene .wh { fill: #F2B33D; }
+.rd-scene .hglow { opacity: .35; transition: opacity 1s ease; }
+.rd-scene.is-off .hglow { opacity: 1; }
+.rd-scene .lamp { opacity: 1; transition: opacity .25s ease; }
+.rd-scene.is-flicker .lamp { opacity: .2; transition-duration: .06s; }
+.rd-scene.is-off .lamp { opacity: 0; }
+.rd-scene .wire { stroke: #7C8D92; transition: stroke .4s ease; }
+.rd-scene.is-off .wire { stroke: #33454F; }
+.rd-scene .led { fill: #5B6B70; transition: fill .3s ease .2s; }
+.rd-scene.is-off .led { fill: #3FBF7F; }
+.rd-scene .ledring { opacity: 0; transition: opacity .6s ease .2s; }
+.rd-scene.is-off .ledring { opacity: .7; }
+.rd-scene .chipA { opacity: 1; transition: opacity .3s ease; }
+.rd-scene .chipB { opacity: 0; transition: opacity .3s ease; }
+.rd-scene.is-off .chipA { opacity: 0; }
+.rd-scene.is-off .chipB { opacity: 1; transition-delay: .25s; }
 @media (prefers-reduced-motion: reduce) {
-  .rd .wn, .rd .hglow, .rd .lamp, .rd .wire, .rd .led, .rd .ledring, .rd .chipA, .rd .chipB { animation: none; }
-  .rd .wn { fill: #1C2C37; } .rd .lamp, .rd .chipA, .rd .ledring { opacity: 0; }
-  .rd .led { fill: #3FBF7F; } .rd .chipB { opacity: 1; } .rd .wire { stroke: #33454F; }
+  .rd-scene .wn, .rd-scene .lamp, .rd-scene .chipA, .rd-scene .chipB, .rd-scene .hglow, .rd-scene .wire, .rd-scene .led, .rd-scene .ledring { transition-duration: .9s; transition-delay: 0s !important; }
 }
 
 /* Tablet */

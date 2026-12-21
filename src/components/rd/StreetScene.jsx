@@ -1,14 +1,16 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 // A street at 17:58. At 18:00 the grid fails: the neighbours go dark, the house
-// with solar panels and a CRS battery stays lit. Pure SVG + CSS (redesign.css),
-// so it costs nothing to load and stops for people who prefer reduced motion.
+// with solar panels and a CRS battery stays lit. A small timer switches the scene
+// between "on", a short "flicker" and "off"; CSS transitions (redesign.css) do the
+// fades, which behave the same in Safari, Chrome and Firefox. With reduced motion
+// the flicker is skipped and the fades are slow. The timer pauses off-screen.
 
 const windows = (x0, y0, cols, rows, w, h, gx, gy, cls, stagger = true) => {
     const out = [];
     for (let r = 0; r < rows; r++) {
         for (let c = 0; c < cols; c++) {
-            const style = stagger ? { animationDelay: `${(((r * 7 + c * 3) % 5) * 0.04).toFixed(2)}s` } : undefined;
+            const style = stagger ? { transitionDelay: `${(((r * 7 + c * 3) % 5) * 0.04).toFixed(2)}s` } : undefined;
             out.push(<rect key={`${x0}-${r}-${c}`} className={cls} x={x0 + c * (w + gx)} y={y0 + r * (h + gy)} width={w} height={h} rx="1.5" style={style} />);
         }
     }
@@ -17,8 +19,37 @@ const windows = (x0, y0, cols, rows, w, h, gx, gy, cls, stagger = true) => {
 
 const PANEL_ANGLE = (Math.atan2(60, 87) * 180) / Math.PI;
 
-const StreetScene = () => (
-    <figure className="rd-scene">
+const PHASES = [['on', 3800], ['flicker', 160], ['on2', 120], ['off', 5200]];
+
+const StreetScene = () => {
+    const [phase, setPhase] = useState('on');
+    const ref = useRef(null);
+
+    useEffect(() => {
+        const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+        const steps = calm ? [['on', 4000], ['off', 5000]] : PHASES;
+        let i = 0, timer = null, visible = true;
+        const tick = () => {
+            i = (i + 1) % steps.length;
+            setPhase(steps[i][0]);
+            timer = setTimeout(tick, steps[i][1]);
+        };
+        const start = () => { if (!timer) timer = setTimeout(tick, steps[i][1]); };
+        const stop = () => { clearTimeout(timer); timer = null; };
+        start();
+        const io = 'IntersectionObserver' in window ? new IntersectionObserver(([e]) => {
+            visible = e.isIntersecting;
+            if (visible && !document.hidden) start(); else stop();
+        }) : null;
+        if (io && ref.current) io.observe(ref.current);
+        const onVis = () => (document.hidden || !visible ? stop() : start());
+        document.addEventListener('visibilitychange', onVis);
+        return () => { stop(); io?.disconnect(); document.removeEventListener('visibilitychange', onVis); };
+    }, []);
+
+    const cls = phase === 'off' ? ' is-off' : phase === 'flicker' ? ' is-flicker' : '';
+    return (
+    <figure ref={ref} className={`rd-scene${cls}`}>
         <svg viewBox="0 0 560 420" preserveAspectRatio="xMidYMax slice" role="img"
             aria-label="A street at six in the evening. The grid goes off and the neighbouring buildings go dark. The house with solar panels and a battery stays lit.">
             <defs>
@@ -59,6 +90,7 @@ const StreetScene = () => (
             <div className="chip b chipB"><i /><strong className="wide">18:00</strong> Grid off. <span className="long">The battery took over.</span><span className="short">Battery on.</span></div>
         </div>
     </figure>
-);
+    );
+};
 
 export default StreetScene;
