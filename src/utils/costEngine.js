@@ -111,6 +111,7 @@ export async function runCostEngine(hedgePercent = 0) {
         // Map 1PH 5kW to the standard 'COST_UNIT_INVERTER' for backward compatibility
         'inverter_1ph_5kw': 'COST_UNIT_INVERTER',
         // Also map it to a specific key if we want to be explicit later
+        // Key name is historical: it prices the 10 kW three-phase unit (SPEC_INVERTER_KW_3PH)
         'inverter_3ph_15kw': 'COST_UNIT_INVERTER_3PH'
     };
 
