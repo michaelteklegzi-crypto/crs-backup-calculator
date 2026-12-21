@@ -23,7 +23,7 @@ const DESCRIPTIONS = {
     COST_UNIT_PV_PANEL: "Cost of ONE PV Panel Unit (ETB) - Auto-calculated.",
     COST_UNIT_BATTERY: "Cost of ONE Battery Unit (ETB) - Auto-calculated.",
     COST_UNIT_INVERTER: "Cost of ONE 1-Phase Inverter (5kW) - Auto-calculated.",
-    COST_UNIT_INVERTER_3PH: "Cost of ONE 3-Phase Inverter (10kW) - Auto-calculated.",
+    COST_UNIT_INVERTER_3PH: "Cost of ONE 3-Phase Inverter (10 kW unit) - Auto-calculated.",
 
     COST_INSTALLATION_FLAT: "Flat fee for installation labor and logistics (ETB).",
     MAINTENANCE_ANNUAL_SOLAR: "Annual maintenance cost for cleaning and checkups (ETB).",
@@ -81,6 +81,15 @@ const DESCRIPTIONS = {
     QUOTE_VALID_DAYS: "Days a quote stays valid (prices follow the exchange rate).",
     SPEC_INVERTER_KW_3PH: "Capacity of a single 3-Phase Inverter Unit (kW).",
     MIN_BATTERIES_3PH: "Fewest battery packs in a 3-phase system (e.g. 3)."
+};
+
+// Names shown in the Costs tab. The database keys stay as they are; the
+// three-phase key says 15kw for historical reasons but prices the 10 kW unit.
+const EQUIPMENT_LABELS = {
+    pv_panel: 'Solar panel (one 500 W panel)',
+    battery_unit: 'Battery pack (one 5 kWh pack)',
+    inverter_1ph_5kw: 'Single-phase inverter (one 5 kW unit)',
+    inverter_3ph_15kw: 'Three-phase inverter (one 10 kW unit)'
 };
 
 const AdminPanel = ({ constants, onUpdate, isOpen, onClose, applianceCatalog, fetchApplianceCatalog, userRole, currentUser, onSignOut, onPushToCalculator }) => {
@@ -1060,7 +1069,7 @@ https://crs-worldwide.com
                                     <div key={item.id} className="card" style={{ padding: '1.5rem', background: 'rgba(255,255,255,0.02)' }}>
                                         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '1.5rem', borderBottom: '1px solid rgba(255,255,255,0.05)', paddingBottom: '1rem' }}>
                                             <h3 style={{ fontSize: '1.1rem', color: 'white', textTransform: 'uppercase', letterSpacing: '1px' }}>
-                                                {item.equipment_type.replace('_', ' ')}
+                                                {EQUIPMENT_LABELS[item.equipment_type] || item.equipment_type.replace(/_/g, ' ')}
                                             </h3>
                                             <div style={{ color: 'var(--color-accent-electric-blue)', fontSize: '0.9rem' }}>
                                                 Landed Cost Config
