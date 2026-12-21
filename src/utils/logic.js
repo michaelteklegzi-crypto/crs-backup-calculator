@@ -48,6 +48,7 @@ export const DEFAULT_CONSTANTS = {
     SPEC_BATTERY_KWH: 5,
     SPEC_INVERTER_KW: 5, // 1-Phase unit
     SPEC_INVERTER_KW_3PH: 10, // 3-Phase unit
+    MIN_BATTERIES_3PH: 3, // A 3-phase system needs at least this many battery packs
 
     // ---- Costs (ETB) ----
     COST_UNIT_PV_PANEL: 15000,
@@ -309,14 +310,18 @@ export function calculateSystemSize(loadProfile, outageHours, phase = 'unknown',
     const energyBasedKwh = ((backupEnergyWh / 1000) / (c.DEPTH_OF_DISCHARGE * c.INVERTER_EFFICIENCY * c.BATTERY_EOL_CAPACITY)) * (1 + c.BATTERY_RESERVE_PERCENT / 100);
     const powerBasedKwh = c.BATTERY_MAX_C_RATE > 0 ? (peakPowerW / 1000) / c.BATTERY_MAX_C_RATE : 0;
     const requiredBatteryKwh = outage > 0 ? Math.max(energyBasedKwh, powerBasedKwh) : 0;
-    const numBatteries = Math.max(1, Math.ceil(requiredBatteryKwh / c.SPEC_BATTERY_KWH - 1e-9));
+    const is3Phase = phase === '3-phase';
+    // Unknown phase is priced as single phase; the report says so (phaseAssumed)
+    const phaseAssumed = !is3Phase && phase !== '1-phase';
+    const minBatteries = is3Phase ? Math.max(1, Math.round(num(c.MIN_BATTERIES_3PH) || 1)) : 1;
+    const neededBatteries = Math.max(1, Math.ceil(requiredBatteryKwh / c.SPEC_BATTERY_KWH - 1e-9));
+    const numBatteries = Math.max(minBatteries, neededBatteries);
     const finalBatteryKwh = numBatteries * c.SPEC_BATTERY_KWH;
 
     // 6. Inverter: max(continuous x 1.25, surge / surge rating), rounded to unit size
     const continuousKw = (peakPowerW / 1000) * c.INVERTER_OVERSIZE_FACTOR;
     const surgeKw = (surgePowerW / 1000) / c.INVERTER_SURGE_RATING;
     const requiredInverterKw = Math.max(continuousKw, surgeKw);
-    const is3Phase = phase === '3-phase';
     const unitSize = is3Phase ? c.SPEC_INVERTER_KW_3PH : c.SPEC_INVERTER_KW;
     const numInverters = Math.max(1, Math.ceil(requiredInverterKw / unitSize - 1e-9));
     const finalInverterKw = numInverters * unitSize;
@@ -351,6 +356,8 @@ export function calculateSystemSize(loadProfile, outageHours, phase = 'unknown',
             batteryKwh: finalBatteryKwh,
             inverterKw: finalInverterKw,
             is3Phase,
+            phaseAssumed,
+            minBatteriesApplied: numBatteries > neededBatteries,
             units: { panels: numPanels, batteries: numBatteries, inverters: numInverters }
         }
     };
@@ -765,3 +772,16 @@ export function checkOptimality(systemSize, outageHours, constants = DEFAULT_CON
 function peakPowerSafe(systemSize) {
     return (systemSize.peakPowerW || 0) * 1.5;
 }
+
+/**
+ * Footnote for a quote whose grid phase the customer did not know: it is priced
+ * as single phase, and a three-phase site costs more. Null when the phase is known.
+ */
+export function phaseFootnote(systemSize, constants = DEFAULT_CONSTANTS, { withPrice = true } = {}) {
+    if (!systemSize?.recommended?.phaseAssumed) return null;
+    const minPacks = Math.max(1, Math.round(Number(constants?.MIN_BATTERIES_3PH ?? DEFAULT_CONSTANTS.MIN_BATTERIES_3PH) || 1));
+    return withPrice
+        ? `The grid connection type was not known, so this estimate assumes a single-phase connection. If the site is three-phase, the cost will be revised upward: it needs a three-phase inverter and at least ${minPacks} battery packs.`
+        : `The grid connection type was not known, so this design assumes a single-phase connection. A three-phase site needs a three-phase inverter and at least ${minPacks} battery packs.`;
+}
+

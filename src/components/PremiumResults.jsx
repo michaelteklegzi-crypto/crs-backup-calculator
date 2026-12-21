@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { ComposedChart, Area, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, ReferenceArea } from 'recharts';
 import { Download } from 'lucide-react';
-import { calculateSystemSize, calculateFinancials, DEFAULT_CONSTANTS, formatMoney } from '../utils/logic';
+import { calculateSystemSize, calculateFinancials, DEFAULT_CONSTANTS, formatMoney, phaseFootnote } from '../utils/logic';
 
 // Results, answer first: what to buy and what it costs, then one picture of a day
 // with the system, the diesel comparison, other package sizes, and the engineering
@@ -22,9 +22,11 @@ const PremiumResults = ({ systemSize, financials, hourlyData, hourlyNote, hourly
         );
     }
 
-    const { batteryKwh, inverterKw, pvKw, is3Phase, units = {} } = systemSize.recommended;
+    const { batteryKwh, inverterKw, pvKw, is3Phase, phaseAssumed, minBatteriesApplied, units = {} } = systemSize.recommended;
+    const phaseArg = is3Phase ? '3-phase' : (phaseAssumed ? 'unknown' : '1-phase');
     const isBatteryOnly = systemSize.systemType === 'battery_only';
     const c = { ...DEFAULT_CONSTANTS, ...constants };
+    const phaseNote = phaseFootnote(systemSize, c);
     const siteInfo = systemSize.site || {};
     const money = (v) => formatMoney(v, currency);
     const num = (v) => new Intl.NumberFormat('en-US').format(Number(v) || 0);
@@ -74,7 +76,7 @@ const PremiumResults = ({ systemSize, financials, hourlyData, hourlyNote, hourly
             .filter((v, i, arr) => arr.indexOf(v) === i);
         const names = { [hrs[0]]: 'Essential', [outageHours]: 'Recommended' };
         return hrs.map(h => {
-            const size = calculateSystemSize(systemSize.loads, h, is3Phase ? '3-phase' : '1-phase', constants, { systemType: systemSize.systemType, site: systemSize.site, measuredPeakW: systemSize.measuredPeakW });
+            const size = calculateSystemSize(systemSize.loads, h, phaseArg, constants, { systemType: systemSize.systemType, site: systemSize.site, measuredPeakW: systemSize.measuredPeakW });
             const fin = calculateFinancials(size, { outageHoursPerDay: h, outageDaysPerWeek, userType }, constants);
             return { hours: h, name: names[h] || 'Extended', batteryKwh: size.recommended.batteryKwh, capex: fin.capexSolar, monthly: fin.monthlySavingsYear1, current: h === outageHours };
         });
@@ -84,7 +86,7 @@ const PremiumResults = ({ systemSize, financials, hourlyData, hourlyNote, hourly
         const grown = Array.isArray(systemSize.loads) && systemSize.loads.length
             ? systemSize.loads.map(l => ({ ...l, watts: l.watts * 1.2 }))
             : [{ name: 'Projected load', quantity: 1, watts: (systemSize.peakPowerW || 0) * 1.2, hours: systemSize.peakPowerW ? systemSize.totalDailyEnergyWh / systemSize.peakPowerW : 0 }];
-        const size = calculateSystemSize(grown, outageHours, is3Phase ? '3-phase' : '1-phase', constants, { systemType: systemSize.systemType, site: systemSize.site });
+        const size = calculateSystemSize(grown, outageHours, phaseArg, constants, { systemType: systemSize.systemType, site: systemSize.site });
         const fin = calculateFinancials(size, { outageHoursPerDay: outageHours, outageDaysPerWeek, userType }, constants);
         setFuture({ size, fin });
     };
@@ -107,12 +109,12 @@ const PremiumResults = ({ systemSize, financials, hourlyData, hourlyNote, hourly
                     <div className="rd-spec">
                         <div className="k">Battery</div>
                         <div className="v wide">{batteryKwh}<small>kWh</small></div>
-                        <div className="d">{units.batteries > 1 ? `${units.batteries} × ${+(batteryKwh / units.batteries).toFixed(1)} kWh modules` : 'Lithium (LiFePO4)'}</div>
+                        <div className="d">{units.batteries > 1 ? `${units.batteries} × ${+(batteryKwh / units.batteries).toFixed(1)} kWh packs` : 'Lithium (LiFePO4)'}{minBatteriesApplied ? `, the minimum for three phase` : ''}</div>
                     </div>
                     <div className="rd-spec">
                         <div className="k">Inverter</div>
                         <div className="v wide">{inverterKw}<small>kW</small></div>
-                        <div className="d">{is3Phase ? 'Three phase' : 'Handles start-up surges'}</div>
+                        <div className="d">{is3Phase ? 'Three phase' : phaseAssumed ? 'Single phase (assumed)' : 'Single phase, handles start-up surges'}</div>
                     </div>
                     {isBatteryOnly ? (
                         <div className="rd-spec">
@@ -136,10 +138,11 @@ const PremiumResults = ({ systemSize, financials, hourlyData, hourlyNote, hourly
             {/* Price and next steps */}
             <aside className="rd-price" aria-labelledby="rd-price-title">
                 <div className="k" id="rd-price-title">Installed price</div>
-                <div className="v">{money(capexSolar)}</div>
+                <div className="v">{money(capexSolar)}{phaseNote ? <sup style={{ fontSize: '0.5em' }}>*</sup> : null}</div>
                 <div className="d">
                     Includes installation and commissioning.
                     {quote && <> Quote {quote.number}, valid until {new Date(quote.validUntil).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}.</>}
+                    {phaseNote && <span style={{ display: 'block', marginTop: 8 }}>* {phaseNote}</span>}
                 </div>
                 <button className="rd-btn primary block" onClick={() => onOpenAdvisory && onOpenAdvisory('report')}><Download size={18} /> Get the PDF proposal</button>
                 <div className="row2">

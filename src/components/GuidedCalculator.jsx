@@ -392,7 +392,7 @@ const GuidedCalculator = ({ userType, appliances, setAppliances, outageHours, se
                                             <button key={id} role="radio" className="rd-chip" aria-checked={phase === id} onClick={() => setPhase(id)}>{label}</button>
                                         ))}
                                     </div>
-                                    <p className="muted small" style={{ marginTop: 8 }}>Most homes are single phase. Large villas and workshops are often three phase. Not sure? Leave it; we check on the site visit.</p>
+                                    <p className="muted small" style={{ marginTop: 8 }}>Most homes are single phase. Large villas and workshops are often three phase. Not sure? Leave it: the price assumes single phase, and we confirm on the site visit. Three phase costs more: it needs a three-phase inverter and extra battery packs.</p>
                                 </details>
                             </section>
                         </>

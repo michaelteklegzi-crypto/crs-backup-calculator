@@ -6,6 +6,7 @@ import {
     calculateSystemSize,
     calculateFinancials,
     calculateHourlyEnergy,
+    phaseFootnote,
     checkOptimality,
     getSurgeFactor,
     getCoincidenceFactor,
@@ -100,6 +101,32 @@ describe('calculateSystemSize', () => {
         expect(s.recommended.inverterKw % C.SPEC_INVERTER_KW_3PH).toBe(0);
     });
 
+    it('3-phase: three-phase inverter price and at least 3 battery packs', () => {
+        const one = calculateSystemSize(APARTMENT, 2, '1-phase', C);
+        const three = calculateSystemSize(APARTMENT, 2, '3-phase', C);
+        expect(one.recommended.units.batteries).toBeLessThan(3);
+        expect(three.recommended.units.batteries).toBe(C.MIN_BATTERIES_3PH);
+        expect(three.recommended.batteryKwh).toBe(C.MIN_BATTERIES_3PH * C.SPEC_BATTERY_KWH);
+        expect(three.recommended.minBatteriesApplied).toBe(true);
+        const fin3 = calculateFinancials(three, { outageHoursPerDay: 2 }, C);
+        expect(fin3.inverterCost).toBe(three.recommended.units.inverters * C.COST_UNIT_INVERTER_3PH);
+        expect(fin3.batteryCost).toBe(C.MIN_BATTERIES_3PH * C.COST_UNIT_BATTERY);
+        // A large 3-phase load already above the minimum is unchanged by it
+        const big = calculateSystemSize(VILLA, 12, '3-phase', C);
+        expect(big.recommended.units.batteries).toBeGreaterThanOrEqual(C.MIN_BATTERIES_3PH);
+    });
+
+    it('unknown phase is priced as single phase, with a footnote', () => {
+        const unknown = calculateSystemSize(VILLA, 4, 'unknown', C);
+        const single = calculateSystemSize(VILLA, 4, '1-phase', C);
+        expect(unknown.recommended).toMatchObject({ is3Phase: false, phaseAssumed: true });
+        expect(unknown.recommended.inverterKw).toBe(single.recommended.inverterKw);
+        expect(calculateFinancials(unknown, { outageHoursPerDay: 4 }, C).capexSolar).toBe(calculateFinancials(single, { outageHoursPerDay: 4 }, C).capexSolar);
+        expect(phaseFootnote(unknown, C)).toMatch(/single-phase.*revised upward.*at least 3 battery packs/);
+        expect(phaseFootnote(single, C)).toBeNull();
+        expect(phaseFootnote(calculateSystemSize(VILLA, 4, '3-phase', C), C)).toBeNull();
+    });
+
     it('applies the minimum PV array', () => {
         const s = calculateSystemSize(APARTMENT, 4, '1-phase', C);
         expect(s.recommended.units.panels).toBe(C.MIN_PV_PANELS);
@@ -109,7 +136,7 @@ describe('calculateSystemSize', () => {
     it('golden: small apartment, 4 h, single phase', () => {
         const s = calculateSystemSize(APARTMENT, 4, '1-phase', C);
         expect(s.recommended).toEqual({
-            pvKw: 3, batteryKwh: 5, inverterKw: 5, is3Phase: false,
+            pvKw: 3, batteryKwh: 5, inverterKw: 5, is3Phase: false, phaseAssumed: false, minBatteriesApplied: false,
             units: { panels: 6, batteries: 1, inverters: 1 }
         });
     });
@@ -117,7 +144,7 @@ describe('calculateSystemSize', () => {
     it('golden: 3-bed villa, 8 h, single phase', () => {
         const s = calculateSystemSize(VILLA, 8, '1-phase', C);
         expect(s.recommended).toEqual({
-            pvKw: 3, batteryKwh: 10, inverterKw: 5, is3Phase: false,
+            pvKw: 3, batteryKwh: 10, inverterKw: 5, is3Phase: false, phaseAssumed: false, minBatteriesApplied: false,
             units: { panels: 6, batteries: 2, inverters: 1 }
         });
     });
