@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { PRESETS } from '../../data/presets';
 import StreetScene from './StreetScene';
+import DayFlow from './DayFlow';
 
 const DEFAULT_PRESET = { residential: '3-bedroom villa', sme: 'Small office' };
 const OWN = '__own__';
@@ -70,7 +71,9 @@ const StartScreen = ({ userType, onStart, header }) => {
                 </p>
             </section>
 
-            <section id="rd-how" className="rd-why" aria-label="How it works">
+            <DayFlow buildingWord={kind === 'sme' ? 'business' : 'home'} />
+
+            <section className="rd-why" aria-label="How it works">
                 <div>
                     <svg aria-hidden="true" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#B87800" strokeWidth="1.8"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg>
                     <h3 className="wide">Sized for your town&rsquo;s sun</h3>

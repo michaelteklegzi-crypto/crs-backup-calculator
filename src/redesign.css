@@ -237,6 +237,32 @@
   .rd-scene .wn, .rd-scene .lamp, .rd-scene .chipA, .rd-scene .chipB, .rd-scene .hglow, .rd-scene .wire, .rd-scene .led, .rd-scene .ledring { transition-duration: .9s; transition-delay: 0s !important; }
 }
 
+/* "Sun first. Battery next. Grid last." (DayFlow.jsx) */
+.rd-dayflow { max-width: 1136px; margin: 0 auto; padding: 72px 0 8px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); gap: 48px; align-items: center; }
+.rd-dayflow h2 { font-size: 40px; line-height: 1.05; font-weight: 780; margin-bottom: 12px; }
+.rd-dayflow-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.rd-dayflow-steps li { display: flex; gap: 14px; padding: 14px 16px; border-radius: 14px; border: 1px solid transparent; transition: background-color .3s, border-color .3s; }
+.rd-dayflow-steps li.on { background: var(--surface); border-color: var(--line); box-shadow: 0 8px 24px rgba(20,33,43,.06); }
+.rd-dayflow-steps .n { flex: none; width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 15px; background: var(--tint); color: var(--muted); }
+.rd-dayflow-steps li.on .n { background: var(--ink); color: #fff; }
+.rd-dayflow-steps strong { display: block; font-size: 17px; }
+.rd-dayflow-steps p { font-size: 15px; color: var(--muted); margin-top: 2px; }
+.rd-dayflow-steps li:not(.on) strong { color: var(--ink-2); font-weight: 600; }
+.rd-dayflow-steps .bar { height: 3px; background: var(--tint); border-radius: 2px; margin-top: 10px; overflow: hidden; }
+.rd-dayflow-steps .bar i { display: block; height: 100%; background: var(--ink); }
+.rd-dayflow-fig { margin: 0; border-radius: 20px; overflow: hidden; border: 1px solid var(--line); background: var(--surface); box-shadow: 0 20px 40px rgba(20,33,43,.08); }
+.rd-dayflow-fig svg { display: block; width: 100%; height: auto; font-family: inherit; }
+.rd-dayflow-cap { display: flex; align-items: center; gap: 8px; padding: 14px 18px; font-size: 15px; border-top: 1px solid var(--line); min-height: 52px; }
+.rd-dayflow-cap .pill { width: 12px; height: 12px; border-radius: 50%; flex: none; transition: background-color .4s; }
+@media (max-width: 1100px) { .rd-dayflow { padding-left: 24px; padding-right: 24px; } }
+@media (max-width: 900px) { .rd-dayflow { grid-template-columns: 1fr; gap: 0; } .rd-dayflow-text { display: contents; } .rd-dayflow h2 { order: 0; } .rd-dayflow-text > p { order: 1; } .rd-dayflow-fig { order: 2; margin-bottom: 16px; } .rd-dayflow-steps { order: 3; } }
+@media (max-width: 720px) {
+  .rd-dayflow { padding: 40px 16px 0; }
+  .rd-dayflow h2 { font-size: 28px; }
+  .rd-dayflow-steps li:not(.on) p { display: none; }
+  .rd-dayflow-fig { border-radius: 14px; }
+}
+
 /* Tablet */
 @media (max-width: 1100px) {
   .rd-hero-grid { grid-template-columns: 1fr; gap: 32px; }
