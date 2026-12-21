@@ -1,11 +1,7 @@
 import { PRESETS } from '../data/presets';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import SiteLocationPicker from './SiteLocationPicker';
-import {
-    Zap, Home, Briefcase, Server, Monitor, Wifi,
-    ArrowRight, ArrowLeft, Check, Plus, Trash2,
-    Info, Clock, BarChart3, ChevronRight, Settings, X
-} from 'lucide-react';
+import { Zap, Home, Briefcase, Server, Plus, Trash2, X, Search } from 'lucide-react';
 
 const LOAD_CATEGORIES = {
     residential: [
@@ -74,599 +70,352 @@ const LOAD_CATEGORIES = {
     ]
 };
 
-const STEPS = [
-    { id: 1, label: 'Loads' },
-    { id: 2, label: 'Runtime' },
-    { id: 3, label: 'Review' }
-];
+const OUTAGE_CHOICES = [2, 4, 6, 8, 12];
+const fmtKw = (w) => (w >= 1000 ? `${(w / 1000).toFixed(1)}` : `${(w / 1000).toFixed(2)}`);
+const hint = (name) => {
+    const n = name.toLowerCase();
+    if (/fridge|refrigerator|freezer/.test(n)) return 'Compressor cycles on and off';
+    if (/pump|compressor|air con|a\/c/.test(n)) return 'Starts with a surge';
+    if (/router|wifi|network|camera|server/.test(n)) return 'Runs all day';
+    if (/kettle|heater|oven|cooker|iron|espresso|dryer/.test(n)) return 'Short, heavy use';
+    return '';
+};
 
-const GuidedCalculator = ({ userType, appliances, setAppliances, outageHours, setOutageHours, phase, setPhase, systemType = 'solar', setSystemType, site, setSite, defaultPsh, outageDaysPerWeek = 7, setOutageDaysPerWeek, outageStartHour = 18, setOutageStartHour, outagePatternKnown = false, setOutagePatternKnown, currency = 'ETB', localPrices = {}, setLocalPrices, intlDefaults = {}, applianceCatalog, isLoadingCatalog, onCalculate, onBack }) => {
+const Chevron = () => (
+    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#14212B" strokeWidth="2"><path d="m6 9 6 6 6-6" /></svg>
+);
+const Arrow = () => (
+    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.2"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+);
+
+const GuidedCalculator = ({ userType, appliances, setAppliances, outageHours, setOutageHours, phase, setPhase, systemType = 'solar', setSystemType, site, setSite, defaultPsh, outageDaysPerWeek = 7, setOutageDaysPerWeek, outageStartHour = 18, setOutageStartHour, outagePatternKnown = false, setOutagePatternKnown, currency = 'ETB', localPrices = {}, setLocalPrices, intlDefaults = {}, applianceCatalog, isLoadingCatalog, onCalculate, onBack, renderHeader, startLabel, onPresetChange }) => {
     const [currentStep, setCurrentStep] = useState(1);
-    const [activeCategory, setActiveCategory] = useState(null);
+    const [pickerOpen, setPickerOpen] = useState(false);
+    const [pickerQuery, setPickerQuery] = useState('');
+    const [otherHours, setOtherHours] = useState(!OUTAGE_CHOICES.includes(outageHours));
+    const newRowRef = useRef(null);
+    const [focusId, setFocusId] = useState(null);
+
+    const goStep = (n) => { setCurrentStep(n); window.scrollTo(0, 0); };
+
+    // Appliance catalogue: shared list from Supabase when it exists, else the built-in one
+    const catalog = React.useMemo(() => {
+        const base = LOAD_CATEGORIES[userType] || LOAD_CATEGORIES.residential;
+        const fromDb = (applianceCatalog || []).filter(a => a.user_type === userType).map(app => ({
+            name: app.name,
+            watts: Number(app.watts),
+            hours: Number(app.hours),
+            dutyCycle: Number(app.duty_cycle || 1),
+            ...(Number(app.surge_factor) > 0 ? { surgeFactor: Number(app.surge_factor) } : {})
+        }));
+        const list = fromDb.length ? fromDb : base.flatMap(c => c.items);
+        const seen = new Set();
+        return list.filter(i => (seen.has(i.name) ? false : seen.add(i.name)));
+    }, [userType, applianceCatalog]);
 
     // Appliance `hours` are DAILY runtime (drives solar sizing and bill savings).
     // Backup duration only drives battery sizing: each load is counted for
     // min(its daily hours, backup duration) during an outage.
-    const [editingLoad, setEditingLoad] = useState(null); // Load being configured { name, watts, qty ... }
+    const totalWatts = appliances.reduce((sum, a) => sum + (a.watts * a.quantity), 0);
+    const dailyKwh = appliances.reduce((sum, a) => sum + (a.watts * a.quantity * a.hours * (a.dutyCycle ?? 1.0)), 0) / 1000;
+    const keptOn = appliances.filter(a => a.backup !== false).length;
 
-    const dynamicCategories = React.useMemo(() => {
-        if (!applianceCatalog || applianceCatalog.length === 0) return LOAD_CATEGORIES[userType];
-
-        const base = LOAD_CATEGORIES[userType].map(cat => ({ ...cat, items: [] }));
-        
-        let customCategories = [];
-        applianceCatalog.filter(a => a.user_type === userType).forEach(app => {
-            let cat = base.find(c => c.id === app.category_id);
-            if (!cat) {
-               cat = customCategories.find(c => c.id === app.category_id);
-               if (!cat) {
-                   cat = { id: app.category_id, label: app.category_label, icon: Zap, description: app.category_desc, items: [] };
-                   customCategories.push(cat);
-               }
-            }
-            cat.items.push({
-                name: app.name,
-                watts: Number(app.watts),
-                hours: Number(app.hours),
-                dutyCycle: Number(app.duty_cycle || 1),
-                ...(Number(app.surge_factor) > 0 ? { surgeFactor: Number(app.surge_factor) } : {})
-            });
-        });
-        
-        return [...base, ...customCategories].filter(c => c.items.length > 0);
-    }, [userType, applianceCatalog]);
-
-    // Initialize with a preset if empty? No, let user choose.
-
-    const totalWatts = appliances.reduce((sum, app) => sum + (app.watts * app.quantity), 0);
-    const dailyKwh = appliances.reduce((sum, app) => sum + (app.watts * app.quantity * app.hours * (app.dutyCycle ?? 1.0)), 0) / 1000;
-
-    const handleAddLoad = (item) => {
-        setEditingLoad({ ...item, quantity: 1, id: Date.now() });
-    };
-
-    const handleSaveLoad = () => {
-        if (!editingLoad) return;
-        setAppliances(prev => [...prev, editingLoad]);
-        setEditingLoad(null);
-    };
-
-    const handleUpdateLoad = (val, field) => {
-        setEditingLoad(prev => ({ ...prev, [field]: val }));
-    };
-
-    const removeLoad = (id) => {
-        setAppliances(prev => prev.filter(a => a.id !== id));
-    };
-
-    // Which preset (if any) the current load list came from. Derived from the list itself,
+    // Which preset (if any) the list came from. Derived from the list itself,
     // so it survives going back from the results page.
-    const [lastPreset, setLastPreset] = useState(null);
+    const [lastPreset, setLastPreset] = useState(() => (PRESETS[userType] || []).find(p => p.label === startLabel) || null);
     const sameLoads = (preset) => {
         const a = appliances.map(x => `${x.name}|${x.quantity}`).sort().join(',');
         const b = preset.loads.map(x => `${x.name}|${x.quantity ?? 1}`).sort().join(',');
         return a === b;
     };
-    const activePreset = PRESETS[userType].find(sameLoads) || null;
-    const modifiedPreset = !activePreset && lastPreset && appliances.length > 0 ? lastPreset : null;
-
-    const applyPreset = (preset) => {
+    const activePreset = (PRESETS[userType] || []).find(sameLoads) || null;
+    const basePreset = activePreset || (appliances.length > 0 ? lastPreset : null);
+    const applyPreset = (label) => {
+        const preset = (PRESETS[userType] || []).find(p => p.label === label);
+        if (!preset) return;
         setLastPreset(preset);
+        onPresetChange && onPresetChange(preset.label);
         setAppliances(preset.loads.map(l => ({ ...l, id: Math.random() })));
     };
 
-    const isSelected = (name) => appliances.some(a => a.name === name);
-
-    const handleAddCustomLoad = () => {
-        setEditingLoad({ name: '', watts: 100, quantity: 1, hours: 4, dutyCycle: 1, id: Date.now(), isCustom: true });
+    const update = (id, patch) => setAppliances(prev => prev.map(a => (a.id === id ? { ...a, ...patch } : a)));
+    const removeLoad = (id) => setAppliances(prev => prev.filter(a => a.id !== id));
+    const addItem = (item) => {
+        const id = Date.now() + Math.random();
+        setAppliances(prev => [...prev, { ...item, quantity: 1, id }]);
+        setPickerOpen(false);
+        setPickerQuery('');
     };
+    const addOwn = () => {
+        const id = Date.now() + Math.random();
+        setAppliances(prev => [...prev, { name: pickerQuery.trim(), watts: 100, quantity: 1, hours: 4, dutyCycle: 1, id, isCustom: true }]);
+        setPickerOpen(false);
+        setPickerQuery('');
+        setFocusId(id);
+    };
+    useEffect(() => { if (focusId && newRowRef.current) { newRowRef.current.focus(); setFocusId(null); } }, [focusId, appliances]);
+
+    const matches = catalog.filter(i => i.name.toLowerCase().includes(pickerQuery.trim().toLowerCase()));
+    const canContinue = appliances.length > 0 && appliances.every(a => a.watts > 0 && a.quantity > 0) && keptOn > 0;
+    const placeName = site?.name ? site.name.split(',')[0] : 'Ethiopian average';
+    const pickHours = (h) => { setOtherHours(false); setOutageHours(h); };
+
+    const numberCell = (a, field, unit, { min = 0, max = 100000, step = 1 } = {}) => (
+        <label className="rd-num">
+            <span className="sr-only">{field === 'watts' ? `${a.name || 'Appliance'} power in watts` : `${a.name || 'Appliance'} hours a day`}</span>
+            <input type="number" inputMode="decimal" min={min} max={max} step={step} value={a[field] ?? ''}
+                onChange={e => update(a.id, { [field]: e.target.value === '' ? 0 : Math.min(max, Math.max(min, Number(e.target.value))) })} />
+            <span>{unit}</span>
+        </label>
+    );
+
+    const summary = currentStep === 1 ? (
+        <>
+            <div className="muted small" style={{ fontWeight: 600, marginBottom: 14 }}>So far</div>
+            <div className="muted small">Most power at one moment</div>
+            <div className="rd-big wide" style={{ marginBottom: 14 }}>{fmtKw(totalWatts)}<small>kW</small></div>
+            <div className="muted small">Energy used per day</div>
+            <div className="rd-big wide" style={{ marginBottom: 16 }}>{dailyKwh.toFixed(1)}<small>kWh</small></div>
+            <div style={{ background: '#FDF5E4', borderRadius: 10, padding: '10px 14px', fontSize: 14, marginBottom: 20 }}>
+                <div style={{ color: 'var(--sun-ink)' }}>Kept on during an outage</div>
+                <strong>{keptOn} of {appliances.length} appliances</strong>
+            </div>
+            <button className="rd-btn primary block" onClick={() => goStep(2)} disabled={!canContinue}>Next: outages <Arrow /></button>
+            <div style={{ textAlign: 'center', marginTop: 12 }}><button className="rd-textbtn" onClick={onBack}>Back</button></div>
+        </>
+    ) : (
+        <>
+            <div className="muted small" style={{ fontWeight: 600, marginBottom: 8 }}>Your answers</div>
+            <dl style={{ margin: '0 0 18px' }}>
+                <div className="rd-kv"><dt>Building</dt><dd>{basePreset?.label || (userType === 'sme' ? 'Business' : 'Home')}{basePreset && !activePreset ? ', changed' : ''}</dd></div>
+                <div className="rd-kv"><dt>Appliances</dt><dd>{appliances.length}, {keptOn} kept on</dd></div>
+                <div className="rd-kv"><dt>Outages</dt><dd>{outageHours} h{outagePatternKnown ? `, from ${String(outageStartHour).padStart(2, '0')}:00` : ''}</dd></div>
+                <div className="rd-kv"><dt>Place</dt><dd>{placeName}</dd></div>
+                <div className="rd-kv"><dt>Charging</dt><dd>{systemType === 'battery_only' ? 'Grid only' : 'Solar'}</dd></div>
+            </dl>
+            <button className="rd-btn primary block" onClick={onCalculate} disabled={!canContinue || !(outageHours > 0)}>See my system <Arrow /></button>
+            <div style={{ textAlign: 'center', marginTop: 12 }}><button className="rd-textbtn" onClick={() => goStep(1)}>Back to appliances</button></div>
+        </>
+    );
 
     return (
-        <div className="animate-fade-in guided-layout" style={{ maxWidth: '1200px', margin: '0 auto', display: 'flex', gap: '2rem', minHeight: '80vh', alignItems: 'stretch' }}>
-
-            {/* LEFT: Main Content */}
-            <div className="card" style={{ flex: 1, display: 'flex', flexDirection: 'column', background: 'var(--color-bg-charcoal)', border: '1px solid var(--color-border-glass)', padding: 0, overflow: 'hidden' }}>
-
-                {/* Step Indicator */}
-                <div style={{ display: 'flex', alignItems: 'center', padding: '1.5rem', borderBottom: '1px solid var(--color-border-subtle)' }}>
-                    <button onClick={onBack} style={{ marginRight: '1rem', background: 'none', color: 'var(--color-text-muted)', padding: 0 }}><ArrowLeft /></button>
-                    <div className="step-indicator" style={{ display: 'flex', gap: '2rem', flex: 1, justifyContent: 'center' }}>
-                        {STEPS.map(step => (
-                            <div key={step.id} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: currentStep === step.id ? 'white' : (currentStep > step.id ? 'var(--color-accent-emerald)' : 'var(--color-text-muted)') }}>
-                                <div style={{
-                                    width: '24px', height: '24px', borderRadius: '50%',
-                                    background: currentStep === step.id ? 'var(--color-accent-electric-blue)' : (currentStep > step.id ? 'var(--color-accent-emerald)' : 'rgba(255,255,255,0.1)'),
-                                    display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '12px', fontWeight: 700, color: currentStep >= step.id ? 'white' : '#64748b'
-                                }}>
-                                    {currentStep > step.id ? <Check size={14} /> : step.id}
-                                </div>
-                                <span style={{ fontSize: '0.9rem', fontWeight: currentStep === step.id ? 600 : 400 }}>{step.label}</span>
-                            </div>
-                        ))}
-                    </div>
-                </div>
-
-                {/* Content Area */}
-                <div className="step-content" style={{ flex: 1, padding: '2rem', overflowY: 'auto' }}>
-
-                    {/* STEP 1: LOAD SELECTION */}
+        <>
+            {renderHeader ? renderHeader(currentStep) : null}
+            <div className="rd-wrap rd-flow">
+                <div>
                     {currentStep === 1 && (
-                        <div className="animate-fade-in">
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', flexWrap: 'wrap', gap: '0.75rem' }}>
-                                <div>
-                                    <h2 style={{ fontSize: '1.75rem', marginBottom: '0.5rem', color: 'white' }}>Define Critical Loads</h2>
-                                    <p style={{ color: 'var(--color-text-muted)', marginBottom: '1rem' }}>
-                                        Precision inputs ensure accurate inverter sizing.
-                                    </p>
+                        <section aria-labelledby="rd-apps-title">
+                            <button className="rd-textbtn" onClick={onBack} style={{ marginBottom: 10, textDecoration: 'none' }}>&larr; Start</button>
+                            <h1 id="rd-apps-title" className="wide" style={{ fontSize: 34, fontWeight: 760, marginBottom: 6 }}>What needs power?</h1>
+                            <p className="muted" style={{ marginBottom: 18 }}>
+                                {basePreset
+                                    ? <>We filled in a typical <strong style={{ color: 'var(--ink)' }}>{basePreset.label.toLowerCase()}</strong>{activePreset ? '' : ', with your changes'}. Change the numbers, or switch off what can wait during an outage.</>
+                                    : <>Add what you have. Switch off what can wait during an outage.</>}
+                            </p>
+                            <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', marginBottom: 18 }}>
+                                <label className="small" htmlFor="rd-preset" style={{ fontWeight: 600 }}>Start from</label>
+                                <div className="rd-select-wrap" style={{ minWidth: 240 }}>
+                                    <select id="rd-preset" className="rd-select" style={{ minHeight: 44, padding: '9px 40px 9px 14px', fontSize: 15 }}
+                                        value={activePreset?.label || ''} onChange={e => applyPreset(e.target.value)}>
+                                        <option value="" disabled>{basePreset ? `${basePreset.label} (changed)` : 'Choose a typical building…'}</option>
+                                        {(PRESETS[userType] || []).map(p => <option key={p.label} value={p.label}>{p.label}</option>)}
+                                    </select>
+                                    <Chevron />
                                 </div>
-                                <button
-                                    onClick={handleAddCustomLoad}
-                                    className="btn-primary"
-                                    style={{ background: 'rgba(255,255,255,0.1)', border: '1px solid var(--color-border-glass)', fontSize: '0.9rem', padding: '0.5rem 1rem' }}
-                                >
-                                    + Custom Device
-                                </button>
                             </div>
 
-                            {/* Property type: ready-made load profiles */}
-                            <div style={{ marginBottom: '2rem', maxWidth: '520px' }}>
-                                <label htmlFor="property-type" className="label" style={{ display: 'block', marginBottom: '0.5rem' }}>
-                                    {userType === 'sme' ? 'Type of business' : 'Type of home'}
-                                </label>
-                                <select
-                                    id="property-type"
-                                    className="input-field"
-                                    value={activePreset?.label || modifiedPreset?.label || ''}
-                                    onChange={(e) => {
-                                        const preset = PRESETS[userType].find(p => p.label === e.target.value);
-                                        if (preset) applyPreset(preset);
-                                    }}
-                                    style={{ width: '100%', cursor: 'pointer' }}
-                                >
-                                    <option value="" disabled style={{ background: '#0f172a' }}>
-                                        {userType === 'sme' ? 'Choose a business type…' : 'Choose a home type…'}
-                                    </option>
-                                    {PRESETS[userType].map(p => (
-                                        <option key={p.label} value={p.label} style={{ background: '#0f172a', color: 'white' }}>{p.label}</option>
-                                    ))}
-                                </select>
-                                <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)', marginTop: '0.4rem' }}>
-                                    Fills in typical appliances. You can change any of them below.
+                            <div className="rd-table" role="table" aria-label="Appliances">
+                                <div className="rd-row head" role="row">
+                                    <span role="columnheader">Appliance</span><span role="columnheader">Power</span><span role="columnheader">How many</span>
+                                    <span role="columnheader">Hours a day</span><span role="columnheader">During an outage</span><span />
                                 </div>
+                                {appliances.length === 0 && (
+                                    <div className="muted" style={{ padding: 24, textAlign: 'center' }}>No appliances yet. Add the first one below.</div>
+                                )}
+                                {appliances.map(a => (
+                                    <div className="rd-row" role="row" key={a.id}>
+                                        <div className="name" role="cell">
+                                            {a.isCustom ? (
+                                                <input ref={a.id === focusId ? newRowRef : null} className="rd-input" style={{ minHeight: 40, padding: '8px 10px', fontSize: 15 }}
+                                                    placeholder="Name, e.g. Pool pump" aria-label="Appliance name" value={a.name}
+                                                    onChange={e => update(a.id, { name: e.target.value })} />
+                                            ) : a.name}
+                                            {!a.isCustom && hint(a.name) && <small>{hint(a.name)}</small>}
+                                        </div>
+                                        <div className="watts" role="cell">{numberCell(a, 'watts', 'W', { min: 0, max: 50000, step: 5 })}</div>
+                                        <div className="qty" role="cell">
+                                            <div className="rd-stepper">
+                                                <button onClick={() => update(a.id, { quantity: Math.max(1, a.quantity - 1) })} disabled={a.quantity <= 1} aria-label={`One fewer ${a.name}`}>−</button>
+                                                <output aria-live="polite">{a.quantity}</output>
+                                                <button onClick={() => update(a.id, { quantity: a.quantity + 1 })} aria-label={`One more ${a.name}`}>+</button>
+                                            </div>
+                                        </div>
+                                        <div className="hrs" role="cell">{numberCell(a, 'hours', 'h', { min: 0, max: 24, step: 0.5 })}</div>
+                                        <div className="keep" role="cell">
+                                            <label className="rd-switch">
+                                                <input type="checkbox" checked={a.backup !== false} onChange={e => update(a.id, { backup: e.target.checked })} />
+                                                <span className="track" aria-hidden="true" />
+                                                <span>{a.backup !== false ? 'Keep on' : 'Can wait'}</span>
+                                            </label>
+                                        </div>
+                                        <div className="rm" role="cell">
+                                            <button className="rd-remove" onClick={() => removeLoad(a.id)} aria-label={`Remove ${a.name || 'appliance'}`}><Trash2 size={17} /></button>
+                                        </div>
+                                    </div>
+                                ))}
+                                {!pickerOpen ? (
+                                    <div className="rd-add">
+                                        <button className="rd-btn ghost" style={{ fontSize: 15, padding: '9px 14px', minHeight: 42 }} onClick={() => setPickerOpen(true)}><Plus size={17} /> Add an appliance</button>
+                                        <span className="muted small">Pick from the list, or type your own with the watts from its label.</span>
+                                    </div>
+                                ) : (
+                                    <div className="rd-picker">
+                                        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                                            <div style={{ position: 'relative', flex: 1 }}>
+                                                <Search size={17} aria-hidden="true" style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: 'var(--muted)' }} />
+                                                <input autoFocus className="rd-input" style={{ paddingLeft: 40 }} placeholder="Search, e.g. freezer" aria-label="Search appliances"
+                                                    value={pickerQuery} onChange={e => setPickerQuery(e.target.value)}
+                                                    onKeyDown={e => { if (e.key === 'Escape') setPickerOpen(false); }} />
+                                            </div>
+                                            <button className="rd-remove" onClick={() => { setPickerOpen(false); setPickerQuery(''); }} aria-label="Close the appliance list"><X size={18} /></button>
+                                        </div>
+                                        <div className="rd-picker-grid">
+                                            {isLoadingCatalog && !matches.length && <span className="muted small">Loading the list…</span>}
+                                            {matches.map(item => (
+                                                <button key={item.name} onClick={() => addItem(item)}>
+                                                    {item.name}<small>{item.watts} W · {item.hours} h a day</small>
+                                                </button>
+                                            ))}
+                                            <button onClick={addOwn} style={{ borderStyle: 'dashed' }}>
+                                                {pickerQuery.trim() ? <>Add &ldquo;{pickerQuery.trim()}&rdquo;</> : 'Add your own appliance'}<small>Enter its watts from the label</small>
+                                            </button>
+                                        </div>
+                                    </div>
+                                )}
                             </div>
-                            {(activePreset || modifiedPreset) && (
-                                <div style={{ marginTop: '-1rem', marginBottom: '1.5rem', fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>
-                                    {activePreset
-                                        ? <>Profile loaded: <strong style={{ color: 'white' }}>{activePreset.label}</strong> ({appliances.length} appliances, highlighted below). Add or remove items to adjust.</>
-                                        : <>Based on <strong style={{ color: 'white' }}>{modifiedPreset.label}</strong>, with your changes ({appliances.length} appliances).</>}
-                                </div>
+                            {keptOn === 0 && appliances.length > 0 && (
+                                <p className="rd-note warn" style={{ marginTop: 12 }}>Keep at least one appliance on during outages, so there is something for the battery to power.</p>
                             )}
+                        </section>
+                    )}
 
-                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '1.5rem' }}>
-                                {dynamicCategories.map(cat => (
-                                    <div key={cat.id} style={{
-                                        borderRadius: '1rem', border: '1px solid var(--color-border-glass)', background: 'rgba(255,255,255,0.02)', padding: '1.5rem',
-                                        transition: 'all 0.3s'
-                                    }}>
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginBottom: '1rem' }}>
-                                            <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: 'rgba(59, 130, 246, 0.1)', color: 'var(--color-accent-electric-blue)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                                <cat.icon size={20} />
+                    {currentStep === 2 && (
+                        <>
+                            <button className="rd-textbtn" onClick={() => goStep(1)} style={{ marginBottom: 10, textDecoration: 'none' }}>&larr; Appliances</button>
+                            <section className="rd-card" aria-labelledby="rd-out-title">
+                                <h2 id="rd-out-title" className="wide">How long do outages usually last?</h2>
+                                <p className="lede">The battery is sized to carry your &ldquo;keep on&rdquo; appliances for this long.</p>
+                                <div className="rd-chips" role="radiogroup" aria-label="Outage length">
+                                    {OUTAGE_CHOICES.map(h => (
+                                        <button key={h} role="radio" className="rd-chip" aria-checked={!otherHours && outageHours === h} onClick={() => pickHours(h)}>{h} hours</button>
+                                    ))}
+                                    <button role="radio" className="rd-chip" aria-checked={otherHours} onClick={() => setOtherHours(true)}>Other</button>
+                                    {otherHours && (
+                                        <label className="rd-num" style={{ marginLeft: 4 }}>
+                                            <span className="sr-only">Outage length in hours</span>
+                                            <input autoFocus type="number" min="1" max="24" step="1" value={outageHours}
+                                                onChange={e => setOutageHours(Math.min(24, Math.max(1, Number(e.target.value) || 1)))} style={{ width: 80, minHeight: 46, fontSize: 16 }} />
+                                            <span>hours</span>
+                                        </label>
+                                    )}
+                                </div>
+                                <div style={{ borderTop: '1px solid var(--line)', marginTop: 22, paddingTop: 18 }}>
+                                    <label className="rd-switch">
+                                        <input type="checkbox" checked={outagePatternKnown} onChange={e => setOutagePatternKnown && setOutagePatternKnown(e.target.checked)} />
+                                        <span className="track" aria-hidden="true" />
+                                        <span><strong>Outages follow a regular pattern</strong><br /><span className="muted small">Optional. Sharpens the savings and the daily chart.</span></span>
+                                    </label>
+                                    {outagePatternKnown && (
+                                        <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', marginTop: 14, marginLeft: 54 }}>
+                                            <div>
+                                                <label className="rd-label small" htmlFor="rd-days">Days a week</label>
+                                                <div className="rd-select-wrap" style={{ width: 150 }}>
+                                                    <select id="rd-days" className="rd-select" value={outageDaysPerWeek} onChange={e => setOutageDaysPerWeek && setOutageDaysPerWeek(Number(e.target.value))}>
+                                                        {[1, 2, 3, 4, 5, 6, 7].map(d => <option key={d} value={d}>{d === 7 ? 'Every day' : `${d} day${d > 1 ? 's' : ''}`}</option>)}
+                                                    </select>
+                                                    <Chevron />
+                                                </div>
                                             </div>
                                             <div>
-                                                <h3 style={{ fontSize: '1.1rem', color: 'white' }}>{cat.label}</h3>
-                                                <p style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>{cat.description}</p>
+                                                <label className="rd-label small" htmlFor="rd-start">Usually starts at</label>
+                                                <div className="rd-select-wrap" style={{ width: 150 }}>
+                                                    <select id="rd-start" className="rd-select" value={outageStartHour} onChange={e => setOutageStartHour && setOutageStartHour(Number(e.target.value))}>
+                                                        {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}
+                                                    </select>
+                                                    <Chevron />
+                                                </div>
                                             </div>
                                         </div>
-                                        <div style={{ display: 'grid', gap: '0.5rem' }}>
-                                            {cat.items.map(item => {
-                                                const selected = isSelected(item.name);
-                                                return (
-                                                    <button
-                                                        key={item.name}
-                                                        onClick={() => handleAddLoad(item)}
-                                                        style={{
-                                                            display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.75rem',
-                                                            borderRadius: '0.75rem',
-                                                            background: selected ? 'rgba(211, 47, 47, 0.1)' : 'rgba(255,255,255,0.03)',
-                                                            border: selected ? '1px solid var(--color-primary)' : '1px solid transparent',
-                                                            color: selected ? 'white' : 'var(--color-text-muted)',
-                                                            cursor: 'pointer', fontSize: '0.9rem', textAlign: 'left', width: '100%',
-                                                            transition: 'all 0.2s'
-                                                        }}
-                                                        className="hover:bg-white/5 hover:text-white transition-colors"
-                                                    >
-                                                        <span>{item.name}</span>
-                                                        {selected ? <Check size={16} color="var(--color-primary)" /> : <Plus size={16} />}
-                                                    </button>
-                                                );
-                                            })}
-                                        </div>
-                                    </div>
-                                ))}
-                            </div>
-                        </div>
-                    )}
-
-                    {/* STEP 2: RUNTIME PREFERENCE */}
-                    {currentStep === 2 && (
-                        <div className="animate-fade-in">
-                            <h2 style={{ fontSize: '1.75rem', marginBottom: '0.5rem', color: 'white' }}>Backup Duration</h2>
-                            <p style={{ color: 'var(--color-text-muted)', marginBottom: '3rem' }}>
-                                How long do outages usually last? The battery is sized so your selected appliances keep running for this long.
-                            </p>
-
-                            <div className="keep-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '1.5rem', marginBottom: '3rem' }}>
-                                {[4, 8, 12].map(hrs => (
-                                    <button
-                                        key={hrs}
-                                        onClick={() => setOutageHours(hrs)}
-                                        className="runtime-choice"
-                                        style={{
-                                            padding: '2rem', borderRadius: '1rem',
-                                            border: outageHours === hrs ? '2px solid var(--color-accent-electric-blue)' : '1px solid var(--color-border-glass)',
-                                            background: outageHours === hrs ? 'rgba(59, 130, 246, 0.1)' : 'rgba(255,255,255,0.02)',
-                                            color: outageHours === hrs ? 'white' : 'var(--color-text-muted)',
-                                            textAlign: 'center', transition: 'all 0.3s'
-                                        }}
-                                    >
-                                        <div style={{ fontSize: '2.5rem', fontWeight: 700, marginBottom: '0.5rem' }}>{hrs}</div>
-                                        <div style={{ fontSize: '0.9rem', textTransform: 'uppercase', letterSpacing: '1px' }}>Hours</div>
-                                    </button>
-                                ))}
-                            </div>
-
-                            <div style={{ padding: '1.5rem', background: 'rgba(255,255,255,0.03)', borderRadius: '1rem' }}>
-                                <label className="label" style={{ marginBottom: '1rem', display: 'block' }}>Custom Duration (Hours)</label>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '1.5rem' }}>
-                                    <Clock size={24} color="var(--color-text-muted)" />
-                                    <input
-                                        type="range" min="1" max="24" step="1"
-                                        value={outageHours}
-                                        onChange={(e) => setOutageHours(Number(e.target.value))}
-                                        style={{ flex: 1 }}
-                                    />
-                                    <div style={{ fontSize: '1.5rem', fontWeight: 600, color: 'white', minWidth: '80px', textAlign: 'right' }}>
-                                        {outageHours} h
-                                    </div>
+                                    )}
+                                    {!outagePatternKnown && <p className="muted small" style={{ marginTop: 8, marginLeft: 54 }}>Without a pattern, savings assume one outage of this length every day.</p>}
                                 </div>
-                            </div>
+                            </section>
 
-                            <label style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginTop: '1.5rem', color: 'white', cursor: 'pointer' }}>
-                                <input type="checkbox" checked={outagePatternKnown} onChange={(e) => setOutagePatternKnown && setOutagePatternKnown(e.target.checked)} />
-                                Outages follow a regular pattern <span style={{ color: 'var(--color-text-muted)', fontSize: '0.85rem' }}>(optional)</span>
-                            </label>
-                            {!outagePatternKnown && (
-                                <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)', marginTop: '0.4rem' }}>
-                                    No pattern: savings assume one outage of this length every day, and the battery is sized for it.
-                                </div>
-                            )}
-                            {outagePatternKnown && (
-                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginTop: '0.75rem' }}>
-                                <div style={{ padding: '1.25rem', background: 'rgba(255,255,255,0.03)', borderRadius: '1rem' }}>
-                                    <label className="label" htmlFor="outage-days" style={{ display: 'block' }}>Outage days per week</label>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-                                        <input id="outage-days" type="range" min="1" max="7" step="1" value={outageDaysPerWeek}
-                                            onChange={(e) => setOutageDaysPerWeek && setOutageDaysPerWeek(Number(e.target.value))} style={{ flex: 1 }} />
-                                        <div style={{ fontSize: '1.25rem', fontWeight: 600, color: 'white', minWidth: '60px', textAlign: 'right' }}>{outageDaysPerWeek} / 7</div>
-                                    </div>
-                                    <div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)', marginTop: '0.5rem' }}>Used for fuel and running-cost savings. The battery is sized for one full outage.</div>
-                                </div>
-                                <div style={{ padding: '1.25rem', background: 'rgba(255,255,255,0.03)', borderRadius: '1rem' }}>
-                                    <label className="label" htmlFor="outage-start" style={{ display: 'block' }}>Outages usually start at</label>
-                                    <select id="outage-start" className="input-field" value={outageStartHour}
-                                        onChange={(e) => setOutageStartHour && setOutageStartHour(Number(e.target.value))}>
-                                        {Array.from({ length: 24 }, (_, h) => (
-                                            <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>
-                                        ))}
-                                    </select>
-                                    <div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)', marginTop: '0.5rem' }}>Shown on the 24-hour chart to check the battery holds through it.</div>
-                                </div>
-                            </div>
-                            )}
-                        </div>
-                    )}
-
-                    {/* STEP 3: REVIEW */}
-                    {currentStep === 3 && (
-                        <div className="animate-fade-in">
-                            <h2 style={{ fontSize: '1.75rem', marginBottom: '0.5rem', color: 'white' }}>System Architecture Review</h2>
-                            <p style={{ color: 'var(--color-text-muted)', marginBottom: '2rem' }}>
-                                Verify your load profile and connection type.
-                            </p>
-
-                            {/* System type */}
-                            <div style={{ marginBottom: '2rem' }}>
-                                <h3 style={{ fontSize: '1.1rem', color: 'white', marginBottom: '1rem' }}>System Type</h3>
-                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
-                                    {[
-                                        { id: 'solar', label: 'Solar + Battery', desc: 'Panels charge the battery and cut your daily grid bill.' },
-                                        { id: 'battery_only', label: 'Battery only (grid-charged)', desc: 'No panels. The grid charges the battery; it powers you when the grid fails.' }
-                                    ].map(opt => (
-                                        <button
-                                            key={opt.id}
-                                            onClick={() => setSystemType && setSystemType(opt.id)}
-                                            aria-pressed={systemType === opt.id}
-                                            style={{
-                                                padding: '1rem', borderRadius: '0.75rem', textAlign: 'left',
-                                                border: systemType === opt.id ? '2px solid var(--color-accent-electric-blue)' : '1px solid var(--color-border-glass)',
-                                                background: systemType === opt.id ? 'rgba(59, 130, 246, 0.1)' : 'rgba(255,255,255,0.02)',
-                                                color: systemType === opt.id ? 'white' : 'var(--color-text-muted)'
-                                            }}
-                                        >
-                                            <div style={{ fontWeight: 600, marginBottom: '0.25rem' }}>{opt.label}</div>
-                                            <div style={{ fontSize: '0.8rem' }}>{opt.desc}</div>
-                                        </button>
-                                    ))}
-                                </div>
-                            </div>
-
-                            <div style={{ marginBottom: '2rem' }}>
+                            <section className="rd-card" aria-labelledby="rd-place-title">
+                                <h2 id="rd-place-title" className="wide">Where is the building?</h2>
+                                <p className="lede">{systemType === 'solar' ? 'We load that town\u2019s sunshine to size the solar panels.' : 'Sets the currency of the quote.'}</p>
                                 <SiteLocationPicker value={site} onChange={setSite} defaultPsh={defaultPsh} showSun={systemType === 'solar'} />
                                 {currency === 'USD' && (
-                                    <div style={{ marginTop: '1rem', padding: '1rem', borderRadius: '1rem', border: '1px solid var(--color-border-glass)', background: 'rgba(255,255,255,0.02)' }}>
-                                        <div style={{ color: 'white', fontWeight: 600, marginBottom: '0.25rem' }}>Quoted in USD · local running costs</div>
-                                        <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)', marginBottom: '0.75rem' }}>This site is outside Ethiopia. Enter local prices for the savings comparison, or keep the typical values.</div>
-                                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
-                                            <label style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
-                                                Diesel price (USD per litre)
-                                                <input type="number" min="0" step="0.05" className="input-field" placeholder={String(intlDefaults.fuel)}
+                                    <div style={{ marginTop: 18, paddingTop: 16, borderTop: '1px solid var(--line)' }}>
+                                        <strong>Quoted in USD, with local running costs</strong>
+                                        <p className="muted small" style={{ margin: '4px 0 12px' }}>This place is outside Ethiopia. Enter local prices for the savings, or keep the typical values.</p>
+                                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
+                                            <label className="small">Diesel, USD per litre
+                                                <input type="number" min="0" step="0.05" className="rd-input" placeholder={String(intlDefaults.fuel)}
                                                     value={localPrices.fuelUsd ?? ''} onChange={e => setLocalPrices && setLocalPrices({ ...localPrices, fuelUsd: e.target.value })} />
                                             </label>
-                                            <label style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
-                                                Electricity tariff (USD per kWh)
-                                                <input type="number" min="0" step="0.01" className="input-field" placeholder={String(intlDefaults.grid)}
+                                            <label className="small">Electricity, USD per kWh
+                                                <input type="number" min="0" step="0.01" className="rd-input" placeholder={String(intlDefaults.grid)}
                                                     value={localPrices.gridUsd ?? ''} onChange={e => setLocalPrices && setLocalPrices({ ...localPrices, gridUsd: e.target.value })} />
                                             </label>
                                         </div>
                                     </div>
                                 )}
-                            </div>
+                            </section>
 
-                            {/* Phase Selection */}
-                            <div style={{ marginBottom: '2rem' }}>
-                                <h3 style={{ fontSize: '1.1rem', color: 'white', marginBottom: '1rem' }}>Grid Connection Phase</h3>
-                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '1rem' }}>
+                            <section className="rd-card" aria-labelledby="rd-charge-title">
+                                <h2 id="rd-charge-title" className="wide">How should the battery charge?</h2>
+                                <div role="radiogroup" aria-labelledby="rd-charge-title" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 12, marginTop: 16 }}>
                                     {[
-                                        { id: '1-phase', label: 'Single Phase', desc: 'Typical Residential' },
-                                        { id: '3-phase', label: 'Three Phase', desc: 'Large Home / Ind.' },
-                                        { id: 'unknown', label: "I Don't Know", desc: 'Defaults to Single' }
-                                    ].map(p => (
-                                        <button
-                                            key={p.id}
-                                            onClick={() => setPhase(p.id)}
-                                            style={{
-                                                padding: '1rem', borderRadius: '0.5rem',
-                                                border: phase === p.id ? '2px solid var(--color-accent-electric-blue)' : '1px solid var(--color-border-glass)',
-                                                background: phase === p.id ? 'rgba(59, 130, 246, 0.1)' : 'rgba(255,255,255,0.02)',
-                                                color: phase === p.id ? 'white' : 'var(--color-text-muted)',
-                                                textAlign: 'left'
-                                            }}
-                                        >
-                                            <div style={{ fontWeight: 600, marginBottom: '0.25rem' }}>{p.label}</div>
-                                            <div style={{ fontSize: '0.8rem', opacity: 0.7 }}>{p.desc}</div>
+                                        { id: 'solar', label: 'Solar and battery (recommended)', desc: 'Panels charge the battery and cut your daily electricity bill.' },
+                                        { id: 'battery_only', label: 'Battery only', desc: 'No panels. The grid charges the battery, and it takes over when the grid fails.' }
+                                    ].map(o => (
+                                        <button key={o.id} role="radio" className="rd-option" aria-checked={systemType === o.id} onClick={() => setSystemType && setSystemType(o.id)}>
+                                            <strong>{o.label}</strong><span>{o.desc}</span>
                                         </button>
                                     ))}
                                 </div>
-                            </div>
-
-                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '2rem', marginBottom: '2rem' }}>
-                                <div className="card" style={{ padding: '1.5rem', background: 'linear-gradient(135deg, rgba(34, 197, 94, 0.1) 0%, rgba(15, 23, 42, 0.5) 100%)', border: '1px solid rgba(34, 197, 94, 0.2)' }}>
-                                    <div style={{ color: 'var(--color-text-muted)', fontSize: '0.9rem', marginBottom: '0.25rem' }}>Peak Continuous Load</div>
-                                    <div style={{ fontSize: '2rem', fontWeight: 700, color: 'white' }}>{totalWatts} W</div>
-                                    <div style={{ fontSize: '0.8rem', color: 'var(--color-accent-emerald)', marginTop: '0.5rem' }}>Peak Demand</div>
-                                </div>
-                                <div className="card" style={{ padding: '1.5rem', background: 'linear-gradient(135deg, rgba(59, 130, 246, 0.1) 0%, rgba(15, 23, 42, 0.5) 100%)', border: '1px solid rgba(59, 130, 246, 0.2)' }}>
-                                    <div style={{ color: 'var(--color-text-muted)', fontSize: '0.9rem', marginBottom: '0.25rem' }}>Backup Duration</div>
-                                    <div style={{ fontSize: '2rem', fontWeight: 700, color: 'white' }}>{outageHours} Hours</div>
-                                    <div style={{ fontSize: '0.8rem', color: 'var(--color-accent-electric-blue)', marginTop: '0.5rem' }}>Autonomy</div>
-                                </div>
-                            </div>
-
-                            <div style={{ background: 'rgba(255,255,255,0.02)', borderRadius: '1rem', border: '1px solid var(--color-border-glass)', overflow: 'hidden' }}>
-                                <div style={{ padding: '1rem', background: 'rgba(255,255,255,0.03)', borderBottom: '1px solid var(--color-border-glass)', color: 'var(--color-text-muted)', fontSize: '0.9rem', fontWeight: 600 }}>
-                                    Selected Appliances
-                                    {(activePreset || modifiedPreset) && (
-                                        <span style={{ fontWeight: 400, marginLeft: '0.5rem' }}>
-                                            · {activePreset ? activePreset.label : `${modifiedPreset.label} (modified)`}
-                                        </span>
-                                    )}
-                                </div>
-                                <div style={{ padding: '0.5rem 1rem', fontSize: '0.75rem', color: 'var(--color-text-muted)', borderBottom: '1px solid var(--color-border-glass)' }}>
-                                    Untick "In outage" for appliances you own but can do without during a blackout. They still count for solar and bill savings, but not for the battery.
-                                </div>
-                                <div style={{ maxHeight: '300px', overflowY: 'auto' }}>
-                                    {appliances.length === 0 ? (
-                                        <div style={{ padding: '2rem', textAlign: 'center', color: 'var(--color-text-muted)' }}>No appliances selected.</div>
-                                    ) : (
-                                        appliances.map(app => (
-                                            <div key={app.id} className="keep-grid" style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 0.6fr 1fr 1.1fr 30px', gap: '1rem', padding: '1rem', borderBottom: '1px solid var(--color-border-glass)', alignItems: 'center' }}>
-                                                <div style={{ color: 'white' }}>{app.name}</div>
-                                                <div style={{ color: 'var(--color-text-muted)' }}>{app.watts}W</div>
-                                                <div style={{ color: 'var(--color-text-muted)' }}>x {app.quantity}</div>
-                                                <div style={{ color: 'var(--color-text-muted)' }}>{app.hours} h/day</div>
-                                                <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.75rem', color: app.backup === false ? '#64748b' : 'var(--color-accent-emerald)', cursor: 'pointer', whiteSpace: 'nowrap' }} title="Keep this appliance running during outages">
-                                                    <input type="checkbox" checked={app.backup !== false}
-                                                        onChange={(e) => setAppliances(prev => prev.map(a => a.id === app.id ? { ...a, backup: e.target.checked } : a))} />
-                                                    In outage
-                                                </label>
-                                                <button onClick={() => removeLoad(app.id)} style={{ color: '#ef4444', background: 'none', cursor: 'pointer', padding: 0 }}><Trash2 size={16} /></button>
-                                            </div>
-                                        ))
-                                    )}
-                                </div>
-                            </div>
-                        </div>
-                    )}
-
-                </div>
-
-                {/* Footer Controls */}
-                <div style={{ padding: '1.5rem', borderTop: '1px solid var(--color-border-subtle)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'rgba(0,0,0,0.2)' }}>
-                    <button
-                        onClick={() => currentStep > 1 ? setCurrentStep(currentStep - 1) : onBack()}
-                        style={{ color: 'var(--color-text-muted)', background: 'transparent', display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '1rem' }}
-                    >
-                        Back
-                    </button>
-                    {currentStep < 3 ? (
-                        <button onClick={() => setCurrentStep(currentStep + 1)} className="btn-primary">
-                            Next Step
-                        </button>
-                    ) : (
-                        <button onClick={onCalculate} className="btn-primary" style={{ background: 'var(--color-accent-emerald)', padding: '1rem 3rem' }}>
-                            Generate Architecture <Zap size={18} style={{ marginLeft: '0.5rem' }} />
-                        </button>
+                                <details style={{ marginTop: 20 }}>
+                                    <summary>More options: grid connection</summary>
+                                    <div role="radiogroup" aria-label="Grid connection" className="rd-chips" style={{ marginTop: 12 }}>
+                                        {[['unknown', 'I don\u2019t know'], ['1-phase', 'Single phase'], ['3-phase', 'Three phase']].map(([id, label]) => (
+                                            <button key={id} role="radio" className="rd-chip" aria-checked={phase === id} onClick={() => setPhase(id)}>{label}</button>
+                                        ))}
+                                    </div>
+                                    <p className="muted small" style={{ marginTop: 8 }}>Most homes are single phase. Large villas and workshops are often three phase. Not sure? Leave it; we check on the site visit.</p>
+                                </details>
+                            </section>
+                        </>
                     )}
                 </div>
 
+                <aside className="rd-aside rd-card" aria-label="Summary">{summary}</aside>
             </div>
 
-            {/* RIGHT: Live Summary Panel */}
-            <div className="card guided-summary" style={{ width: '340px', background: 'var(--color-bg-charcoal)', border: '1px solid var(--color-border-glass)', display: 'flex', flexDirection: 'column', padding: '0', overflow: 'hidden' }}>
-                <div style={{ background: 'rgba(255,255,255,0.02)', padding: '1.5rem', borderBottom: '1px solid var(--color-border-glass)' }}>
-                    <h3 style={{ fontSize: '0.9rem', textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--color-text-muted)', textAlign: 'center' }}>Live Logic</h3>
-                </div>
-
-                <div className="summary-body" style={{ padding: '3rem 2rem', display: 'flex', flexDirection: 'column', justifyContent: 'center', flex: 1 }}>
-                    <div style={{ marginBottom: '3rem', textAlign: 'center' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem', marginBottom: '1rem', color: 'var(--color-text-muted)' }}>
-                            <Zap size={18} />
-                            <span style={{ fontWeight: 500, fontSize: '0.9rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Peak Rating</span>
-                        </div>
-                        <div className="summary-big" style={{
-                            fontSize: '4rem', fontWeight: 800,
-                            // see .summary-big on phones
-                            color: 'var(--color-primary)', // Red for impact
-                            lineHeight: 1,
-                            textShadow: '0 0 30px rgba(211, 47, 47, 0.2)'
-                        }}>
-                            {totalWatts}
-                        </div>
-                        <div style={{ color: 'var(--color-text-muted)', fontSize: '1rem', marginTop: '0.5rem' }}>Watts (Continuous)</div>
-                    </div>
-
-                    <div style={{ textAlign: 'center', paddingTop: '2rem', borderTop: '1px solid var(--color-border-glass)' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem', marginBottom: '1rem', color: 'var(--color-text-muted)' }}>
-                            <BarChart3 size={18} />
-                            <span style={{ fontWeight: 500, fontSize: '0.9rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Daily Energy Demand</span>
-                        </div>
-                        <div className="summary-big" style={{ fontSize: '3rem', fontWeight: 700, color: 'white' }}>{dailyKwh.toFixed(1)}</div>
-                        <div style={{ color: 'var(--color-text-muted)', fontSize: '1rem', marginTop: '0.5rem' }}>kWh / day</div>
-                    </div>
-                </div>
-
-                <div style={{ padding: '1.5rem', background: 'rgba(255,255,255,0.02)', borderTop: '1px solid var(--color-border-glass)' }}>
-                    <p style={{ color: 'var(--color-text-muted)', fontSize: '0.8rem', lineHeight: '1.5', textAlign: 'center' }}>
-                        {currentStep === 1 && "Accurate wattage ensures your inverter won't trip during peak usage."}
-                        {currentStep === 2 && "Generators are costly to run. More battery hours = less fuel burned."}
-                        {currentStep === 3 && "Review your critical loads. Are there any always-on devices you missed?"}
-                    </p>
-                </div>
+            <div className="rd-mobilebar">
+                {currentStep === 1 ? (
+                    <>
+                        <div className="stats"><span>Peak <strong>{fmtKw(totalWatts)} kW</strong></span><span>Per day <strong>{dailyKwh.toFixed(1)} kWh</strong></span><span>Kept on <strong>{keptOn} of {appliances.length}</strong></span></div>
+                        <button className="rd-btn primary block" onClick={() => goStep(2)} disabled={!canContinue}>Next: outages</button>
+                    </>
+                ) : (
+                    <>
+                        <div className="stats"><span><strong>{outageHours} h</strong> outages</span><span>{placeName}</span><span>{systemType === 'battery_only' ? 'Battery only' : 'Solar + battery'}</span></div>
+                        <button className="rd-btn primary block" onClick={onCalculate} disabled={!canContinue}>See my system</button>
+                    </>
+                )}
             </div>
-
-            {/* Load Config Modal */}
-            {editingLoad && (
-                <div style={{
-                    position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh',
-                    background: 'rgba(0,0,0,0.85)', backdropFilter: 'blur(8px)',
-                    display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000
-                }}>
-                    <div className="card modal-card" style={{ width: '450px', background: '#1e1e1e', border: '1px solid var(--color-border-glass)', boxShadow: 'var(--shadow-premium)' }}>
-                        <div style={{ marginBottom: '1.5rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                            <h3 style={{ fontSize: '1.25rem', color: 'white' }}>
-                                {editingLoad.isCustom ? 'Add Custom Device' : `Configure ${editingLoad.name}`}
-                            </h3>
-                            <button onClick={() => setEditingLoad(null)} style={{ background: 'none', color: 'var(--color-text-muted)' }}><X size={20} /></button>
-                        </div>
-
-                        {editingLoad.isCustom && (
-                            <div className="form-group" style={{ marginBottom: '1.5rem' }}>
-                                <label className="label">Device Name</label>
-                                <input
-                                    type="text"
-                                    className="input-field"
-                                    value={editingLoad.name}
-                                    onChange={(e) => handleUpdateLoad(e.target.value, 'name')}
-                                    placeholder="e.g. Pool Pump"
-                                    autoFocus
-                                />
-                            </div>
-                        )}
-
-                        <div className="form-group" style={{ marginBottom: '1.5rem' }}>
-                            <label className="label">Quantity of Units</label>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', background: 'rgba(0,0,0,0.2)', padding: '0.5rem', borderRadius: '0.5rem', border: '1px solid var(--color-border-glass)' }}>
-                                <button onClick={() => handleUpdateLoad(Math.max(1, editingLoad.quantity - 1), 'quantity')} className="btn-icon-only" style={{ width: '40px', height: '40px' }}>-</button>
-                                <span style={{ color: 'white', fontSize: '1.5rem', fontWeight: 600, flex: 1, textAlign: 'center' }}>{editingLoad.quantity}</span>
-                                <button onClick={() => handleUpdateLoad(editingLoad.quantity + 1, 'quantity')} className="btn-icon-only" style={{ width: '40px', height: '40px' }}>+</button>
-                            </div>
-                        </div>
-
-                        <div className="form-group" style={{ marginBottom: '1.5rem' }}>
-                            <label className="label">Rated Wattage (W)</label>
-                            <input
-                                type="number"
-                                className="input-field"
-                                value={editingLoad.watts}
-                                onChange={(e) => handleUpdateLoad(Number(e.target.value), 'watts')}
-                                style={{ fontSize: '1.2rem', padding: '1rem' }}
-                            />
-                            <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)', marginTop: '0.5rem' }}>
-                                check device label for "Rated Power"
-                            </div>
-                        </div>
-
-                        <div className="form-group" style={{ marginBottom: '2rem' }}>
-                            <label className="label">Daily Runtime Duration</label>
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                                <div style={{ display: 'flex', justifyContent: 'space-between', color: 'white', fontWeight: 600, marginBottom: '0.5rem' }}>
-                                    <span>{editingLoad.hours ?? 0} Hours / Day</span>
-                                </div>
-                                <input
-                                    type="range" min="0.5" max="24" step="0.5"
-                                    value={editingLoad.hours ?? 1}
-                                    onChange={(e) => handleUpdateLoad(Number(e.target.value), 'hours')}
-                                    style={{ width: '100%', height: '6px', accentColor: 'var(--color-primary)' }}
-                                />
-                                <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
-                                    How long it runs on a normal day. During an outage it is counted for up to your backup duration.
-                                </div>
-                            </div>
-                        </div>
-
-                        <div className="form-group" style={{ marginBottom: '2rem' }}>
-                            <label className="label">Duty Cycle / Activity Level</label>
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                                <div style={{ display: 'flex', justifyContent: 'space-between', color: 'white', fontWeight: 600, marginBottom: '0.5rem' }}>
-                                    <span>{Math.round((editingLoad.dutyCycle ?? 1) * 100)}% Active</span>
-                                </div>
-                                <input
-                                    type="range" min="0.1" max="1" step="0.05"
-                                    value={editingLoad.dutyCycle ?? 1}
-                                    onChange={(e) => handleUpdateLoad(Number(e.target.value), 'dutyCycle')}
-                                    style={{ width: '100%', height: '6px', accentColor: 'var(--color-primary)' }}
-                                />
-                                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
-                                    <span>10%</span>
-                                    <span>100% (Continuous)</span>
-                                </div>
-                                <div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)', marginTop: '0.5rem' }}>
-                                    Tip: Fridges only run cooling compressors 30% of the time.
-                                </div>
-                            </div>
-                        </div>
-
-                        <div style={{ display: 'flex', gap: '1rem' }}>
-                            <button onClick={() => setEditingLoad(null)} style={{ flex: 1, padding: '1rem', background: 'transparent', border: '1px solid var(--color-border-glass)', color: 'var(--color-text-muted)', borderRadius: 'var(--radius-full)' }}>Cancel</button>
-                            <button onClick={handleSaveLoad} className="btn-primary" style={{ flex: 1, background: 'var(--color-primary)' }}>
-                                {editingLoad.isCustom ? 'Add Device' : 'Confirm Load'}
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
-
-        </div>
+        </>
     );
 };
 
