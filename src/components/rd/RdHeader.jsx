@@ -26,7 +26,7 @@ const RdHeader = ({ dark = false, step = 0, onHome, onHelp, onAbout, onStaff, ri
                 <nav className="rd-nav" aria-label="Main">
                     {right}
                     {step === 0 && <button className="link hide-sm" onClick={onAbout}>About CRS</button>}
-                    <button className="link hide-sm" onClick={onHelp}>Help</button>
+                    <button className="link" onClick={onHelp} aria-label="Help: how-to videos"><span className="hide-sm">Help</span><span className="show-sm rd-help-q" aria-hidden="true">?</span></button>
                     <button className="rd-lang" onClick={() => i18n.changeLanguage(am ? 'en' : 'am')} aria-label={am ? 'Switch to English' : 'ወደ አማርኛ ቀይር'}>
                         {am ? 'EN' : 'አማ'}
                     </button>

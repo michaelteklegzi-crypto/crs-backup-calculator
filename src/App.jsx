@@ -14,6 +14,7 @@ import LoanCalculator from './components/LoanCalculator';
 import LanguageSwitcher from './components/LanguageSwitcher';
 import RdHeader from './components/rd/RdHeader';
 import StartScreen from './components/rd/StartScreen';
+import HelpModal from './components/rd/HelpModal';
 import { PRESETS } from './data/presets';
 import '@fontsource-variable/archivo/wdth.css';
 import './redesign.css';
@@ -147,6 +148,7 @@ function App() {
     const [showAdvisory, setShowAdvisory] = useState(false);
     const [advisoryMode, setAdvisoryMode] = useState('report'); // 'report' | 'consultation'
     const [showManual, setShowManual] = useState(false);
+    const closeHelp = React.useCallback(() => setShowManual(false), []);
     const [showAbout, setShowAbout] = useState(false);
 
     // Initialize appliances based on type when type changes (but keep a restored design the first time)
@@ -716,32 +718,8 @@ function App() {
                         </div>
                     )}
 
-                    {/* MANUAL MODAL */}
-                    {showManual && (
-                        <div style={{
-                            position: 'fixed', top: 0, left: 0, width: '100%', height: '100%', zIndex: 3000,
-                            background: 'rgba(0,0,0,0.85)', backdropFilter: 'blur(8px)', display: 'flex', justifyContent: 'center', alignItems: 'center'
-                        }}>
-                            <div className="card animate-fade-in" style={{ width: '90%', maxWidth: '800px', maxHeight: '85vh', overflowY: 'auto', position: 'relative' }}>
-                                <button onClick={() => setShowManual(false)} className="btn-icon-only" style={{ position: 'absolute', top: '1rem', right: '1rem' }}><X size={24} color="white" /></button>
-                                <h2 style={{ color: 'white', marginBottom: '1.5rem', display: 'flex', alignItems: 'center', gap: '0.75rem' }}><HelpCircle /> User Manual</h2>
-
-                                <div className="prose" style={{ color: '#cbd5e1' }}>
-                                    <h3>1. Getting Started</h3>
-                                    <p>Select your profile type (Residential or SME) to load default appliance configurations.</p>
-
-                                    <h3>2. Configuring Appliances</h3>
-                                    <p>Add all electrical appliances you wish to power during an outage. Ensure you specify correct quantities and usage hours.</p>
-
-                                    <h3>3. Understanding Results</h3>
-                                    <p>The system will recommend specific inverter, battery, and panel sizes. Review the "System Assessment" for efficiency warnings.</p>
-
-                                    <h3>4. Applying for Finance</h3>
-                                    <p>Use the "Finance Options" button in the results page to simulate loan payments and submit an application directly to our partner banks.</p>
-                                </div>
-                            </div>
-                        </div>
-                    )}
+                    {/* HELP: walkthrough videos */}
+                    <HelpModal open={showManual} onClose={closeHelp} />
 
                     {/* ABOUT MODAL */}
                     {showAbout && (
