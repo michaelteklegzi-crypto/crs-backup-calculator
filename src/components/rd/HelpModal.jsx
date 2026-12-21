@@ -8,8 +8,8 @@ const VIDEOS = [
         id: 'customer',
         title: 'Part 1: How the calculator works',
         who: 'For customers and field officers',
-        length: '6 min',
-        desc: 'From choosing the building to the PDF proposal: appliances, outages, location, the recommended system, the price and the savings.',
+        length: '5.5 min',
+        desc: 'From the start page to the PDF proposal: how the system works through a day, appliances, outages and place, the recommended system, the price and the savings.',
         src: '/videos/part1-how-the-calculator-works.mp4',
         poster: '/videos/part1-cover.jpg'
     },
@@ -17,8 +17,8 @@ const VIDEOS = [
         id: 'admin',
         title: 'Part 2: Setting up the admin portal',
         who: 'For CRS staff',
-        length: '8.5 min',
-        desc: 'Signing in, prices and settings, the cost engine and exchange rate, the appliance list, banks, leads and field audits.',
+        length: '4 min',
+        desc: 'Signing in, settings and prices, the cost engine and exchange rate, the appliance list, banks, leads, field audits, and giving field officers access.',
         src: '/videos/part2-admin-portal-setup.mp4',
         poster: '/videos/part2-cover.jpg'
     }
@@ -31,7 +31,7 @@ const HelpModal = ({ open, onClose }) => {
     return (
         <RdModal open={open} onClose={onClose} labelledBy="rd-help-title" wide>
             <h2 id="rd-help-title" className="wide" style={{ fontSize: 30, fontWeight: 760, marginBottom: 6, paddingRight: 48 }}>Help</h2>
-            <p className="muted" style={{ marginBottom: 20 }}>Two short videos show the whole app. They were recorded before the new look, so the screens differ a little; the steps are the same.</p>
+            <p className="muted" style={{ marginBottom: 20 }}>Two short videos show the whole app: one for customers, one for CRS staff.</p>
 
             <div className="rd-help">
                 <div>
