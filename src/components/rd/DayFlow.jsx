@@ -58,7 +58,7 @@ const Flow = ({ pts, color, time, reverse = false, n = 4 }) => {
     return <g>{out}</g>;
 };
 
-const DayFlow = ({ buildingWord = 'building' }) => {
+const DayFlow = ({ buildingWord = 'building', inModal = false }) => {
     const [t, setT] = useState(0); // seconds into the loop
     const [calm, setCalm] = useState(false);
     const ref = useRef(null);
@@ -119,7 +119,7 @@ const DayFlow = ({ buildingWord = 'building' }) => {
     const wire = (on, color) => ({ stroke: on ? color : (dark ? '#2C404D' : '#C9D3D1'), strokeWidth: on ? 5 : 3, fill: 'none', strokeLinecap: 'round', strokeLinejoin: 'round' });
 
     return (
-        <section id="rd-how" ref={ref} className="rd-dayflow" aria-labelledby="rd-dayflow-title">
+        <section ref={ref} className={`rd-dayflow${inModal ? ' in-modal' : ''}`} aria-labelledby="rd-dayflow-title">
             <div className="rd-dayflow-text">
                 <h2 id="rd-dayflow-title" className="wide">Sun first. Battery next. Grid last.</h2>
                 <p className="muted" style={{ marginBottom: 22 }}>How a CRS system powers your {buildingWord} through a day, and why the panels pay for themselves.</p>
