@@ -1390,6 +1390,7 @@ https://crs-worldwide.com
                         </div>
                     </div>
                     <div style={{ padding: '2rem 0' }}>
+                        <div className="rd" style={{ minHeight: 0, borderRadius: 12 }}>
                         <PremiumResults
                             systemSize={previewReportLead.proposals[0].analysis_json.systemSize}
                             financials={previewReportLead.proposals[0].analysis_json.financials}
@@ -1401,7 +1402,10 @@ https://crs-worldwide.com
                             userType={previewReportLead.source}
                             outageHours={previewReportLead.proposals[0].analysis_json.config?.outageHours || 4}
                             constants={constants}
+                            hourlySummary={previewReportLead.proposals[0].analysis_json.hourlySummary}
+                            currency={previewReportLead.proposals[0].analysis_json.currency || 'ETB'}
                         />
+                        </div>
                     </div>
                 </div>
             )}

@@ -12,6 +12,11 @@ import SiteVisitForm from './components/SiteVisitForm';
 import EnergyFlow from './components/EnergyFlow';
 import LoanCalculator from './components/LoanCalculator';
 import LanguageSwitcher from './components/LanguageSwitcher';
+import RdHeader from './components/rd/RdHeader';
+import StartScreen from './components/rd/StartScreen';
+import { PRESETS } from './data/presets';
+import '@fontsource-variable/archivo/wdth.css';
+import './redesign.css';
 import { calculateSystemSize, calculateFinancials, calculateHourlyEnergy, checkOptimality, DEFAULT_CONSTANTS, migrateSettings, currencyForSite, localizeConstants } from './utils/logic';
 import { supabase } from './utils/supabaseClient';
 
@@ -574,6 +579,23 @@ function App() {
     };
 
 
+    // Start screen: building type and a typical appliance list for it
+    const [startLabel, setStartLabel] = useState(null); // typical building chosen on the start screen
+    const handleStart = (kind, preset) => {
+        setStartLabel(preset?.label || null);
+        if (preset) {
+            if (kind !== userType) keepSavedAppliances.current = true; // keep the preset, not the type's default list
+            setAppliances(preset.loads.map(l => ({ ...l, id: Math.random() })));
+        }
+        setUserType(kind);
+        setStep(1);
+    };
+    const buildingLabel = React.useMemo(() => {
+        const key = (list) => list.map(x => `${x.name}|${x.quantity ?? 1}`).sort().join(',');
+        const mine = key(appliances);
+        return (PRESETS[userType] || []).find(p => key(p.loads) === mine)?.label || startLabel;
+    }, [appliances, userType, startLabel]);
+
     // Font fix for Amharic
     const isAmharic = i18n.language === 'am';
     const contentStyle = isAmharic ? { fontFamily: '"Noto Sans Ethiopic", sans-serif', lineHeight: 1.6 } : {};
@@ -581,300 +603,77 @@ function App() {
     return (
         <div className="app-wrapper" style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', ...contentStyle }}>
             <ErrorBoundary>
-                {/* Header */}
-                <header style={{
-                    position: 'sticky', top: 0, zIndex: 100,
-                    background: 'var(--color-surface-glass-heavy)',
-                    backdropFilter: 'blur(16px)',
-                    WebkitBackdropFilter: 'blur(16px)',
-                    borderBottom: '1px solid var(--color-border-glass)'
-                }}>
-                    <div className="container header-bar" style={{ minHeight: '90px', padding: '1rem 2rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}>
-                        <div
-                            onClick={() => setStep(0)}
-                            style={{ display: 'flex', alignItems: 'center', gap: '1rem', cursor: 'pointer' }}
-                        >
-                            <img
-                                src="/images/crs_logo.png"
-                                className="header-logo"
-                                alt="CRS Logo"
-                                style={{
-                                    height: '80px',
-                                    width: 'auto',
-                                    objectFit: 'contain',
-                                    filter: 'drop-shadow(0 0 10px rgba(255,255,255,0.1))'
-                                }}
-                            />
-                            <span style={{ fontSize: '1.5rem', fontWeight: 800, color: 'white', letterSpacing: '1px' }}>CRS</span>
-                        </div>
-
-                        <div className="header-nav" style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-                            {/* Language Switcher */}
-                            <LanguageSwitcher />
-
-                            <button
-                                onClick={() => setStep(0)}
-                                className="btn-icon-only"
-                                title={t('common.home')}
-                                style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.5rem 1rem', width: 'auto' }}
-                            >
-                                <Home size={20} /> <span className="hide-mobile">{t('common.home')}</span>
-                            </button>
-                            <button
-                                onClick={() => setShowManual(true)}
-                                className="btn-icon-only"
-                                title={t('common.help')}
-                                style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.5rem 1rem', width: 'auto' }}
-                            >
-                                <HelpCircle size={20} /> <span className="hide-mobile">{t('common.help')}</span>
-                            </button>
-                            <button
-                                onClick={() => setShowAbout(true)}
-                                className="btn-icon-only"
-                                title={t('common.about')}
-                                style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.5rem 1rem', width: 'auto' }}
-                            >
-                                <Info size={20} /> <span className="hide-mobile">{t('common.about')}</span>
-                            </button>
-
-                            <div style={{ width: '1px', height: '20px', background: 'rgba(255,255,255,0.2)', margin: '0 0.5rem' }}></div>
-
-                            <button
-                                onClick={handleAdminClick}
-                                className="btn-icon-only"
-                                title={t('common.admin')}
-                            >
-                                <Settings size={20} />
-                            </button>
-                        </div>
-                    </div>
-                </header>
-
-                {/* Main Content Area */}
-                <main className="container" style={{ flex: 1, paddingBottom: '4rem', paddingTop: '2rem', position: 'relative' }}>
-
-                    {/* STEP 0: LANDING / SELECTION */}
+                {/* Customer screens: light theme (src/redesign.css) */}
+                <div className="rd">
                     {step === 0 && (
-                        <div className="animate-fade-in" style={{ maxWidth: '1000px', margin: '0 auto', textAlign: 'center', paddingTop: '2rem' }}>
-                            {/* Hero Section */}
-                            <div style={{ marginBottom: '4rem' }}>
-                                <img
-                                    src="/images/crs_logo.png"
-                                    alt="CRS Logo"
-                                    style={{
-                                        height: '120px',
-                                        width: 'auto',
-                                        marginBottom: '1rem',
-                                        filter: 'drop-shadow(0 0 20px rgba(220, 38, 38, 0.2))'
-                                    }}
-                                />
-                                <div style={{ fontSize: '1.5rem', fontWeight: 700, letterSpacing: '2px', color: '#94a3b8', marginBottom: '1.5rem' }}>{t('home.subtitle')}</div>
-                                <h1 style={{
-                                    fontSize: '3.5rem',
-                                    fontWeight: 800,
-                                    marginBottom: '1rem',
-                                    background: 'linear-gradient(135deg, white 0%, #cbd5e1 100%)',
-                                    WebkitBackgroundClip: 'text',
-                                    WebkitTextFillColor: 'transparent',
-                                    textShadow: '0 0 30px rgba(255,255,255,0.1)'
-                                }}>
-                                    {t('home.title')}
-                                </h1>
-                                <p style={{ fontSize: '1.25rem', color: '#94a3b8', maxWidth: '700px', margin: '0 auto', lineHeight: '1.6' }}>
-                                    {t('home.description')}
-                                </p>
-                            </div>
-
-                            {/* Infographic Grid */}
-                            <div style={{
-                                display: 'grid',
-                                gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
-                                gap: '2rem',
-                                marginBottom: '4rem'
-                            }}>
-                                {/* Card 1: The Problem */}
-                                <div className="card" style={{
-                                    background: 'linear-gradient(180deg, rgba(239, 68, 68, 0.05) 0%, rgba(15, 23, 42, 0.4) 100%)',
-                                    border: '1px solid rgba(239, 68, 68, 0.2)',
-                                    textAlign: 'left'
-                                }}>
-                                    <div style={{
-                                        background: 'rgba(239, 68, 68, 0.1)',
-                                        width: '50px', height: '50px',
-                                        borderRadius: '12px',
-                                        display: 'flex', alignItems: 'center', justifyContent: 'center',
-                                        marginBottom: '1rem',
-                                        color: '#ef4444'
-                                    }}>
-                                        <AlertTriangle size={24} />
-                                    </div>
-                                    <h3 style={{ fontSize: '1.25rem', color: 'white', marginBottom: '0.5rem' }}>{t('home.feature_1_title')}</h3>
-                                    <p style={{ color: '#94a3b8', fontSize: '0.95rem', lineHeight: '1.5' }}>
-                                        {t('home.feature_1_desc')}
-                                    </p>
-                                </div>
-
-                                {/* Card 2: The Solution */}
-                                <div className="card" style={{
-                                    background: 'linear-gradient(180deg, rgba(34, 197, 94, 0.05) 0%, rgba(15, 23, 42, 0.4) 100%)',
-                                    border: '1px solid rgba(34, 197, 94, 0.2)',
-                                    textAlign: 'left'
-                                }}>
-                                    <div style={{
-                                        background: 'rgba(34, 197, 94, 0.1)',
-                                        width: '50px', height: '50px',
-                                        borderRadius: '12px',
-                                        display: 'flex', alignItems: 'center', justifyContent: 'center',
-                                        marginBottom: '1rem',
-                                        color: '#22c55e'
-                                    }}>
-                                        <Settings size={24} />
-                                    </div>
-                                    <h3 style={{ fontSize: '1.25rem', color: 'white', marginBottom: '0.5rem' }}>{t('home.feature_2_title')}</h3>
-                                    <p style={{ color: '#94a3b8', fontSize: '0.95rem', lineHeight: '1.5' }}>
-                                        {t('home.feature_2_desc')}
-                                    </p>
-                                </div>
-
-                                {/* Card 3: The Benefit */}
-                                <div className="card" style={{
-                                    background: 'linear-gradient(180deg, rgba(59, 130, 246, 0.05) 0%, rgba(15, 23, 42, 0.4) 100%)',
-                                    border: '1px solid rgba(59, 130, 246, 0.2)',
-                                    textAlign: 'left'
-                                }}>
-                                    <div style={{
-                                        background: 'rgba(59, 130, 246, 0.1)',
-                                        width: '50px', height: '50px',
-                                        borderRadius: '12px',
-                                        display: 'flex', alignItems: 'center', justifyContent: 'center',
-                                        marginBottom: '1rem',
-                                        color: '#3b82f6'
-                                    }}>
-                                        <Zap size={24} />
-                                    </div>
-                                    <h3 style={{ fontSize: '1.25rem', color: 'white', marginBottom: '0.5rem' }}>{t('home.feature_3_title')}</h3>
-                                    <p style={{ color: '#94a3b8', fontSize: '0.95rem', lineHeight: '1.5' }}>
-                                        {t('home.feature_3_desc')}
-                                    </p>
-                                </div>
-                            </div>
-
-                            <p style={{ fontSize: '1.1rem', color: '#cbd5e1', marginBottom: '2rem', fontWeight: 500 }}>
-                                {t('home.cta')}
-                            </p>
-
-                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '2rem', maxWidth: '700px', margin: '0 auto' }}>
-                                {/* Residential Card */}
-                                <button
-                                    onClick={() => { setUserType('residential'); setStep(1); }}
-                                    className="card"
-                                    style={{
-                                        textAlign: 'left', cursor: 'pointer', transition: 'all 0.3s',
-                                        border: '1px solid rgba(255,255,255,0.1)', background: 'rgba(255,255,255,0.05)'
-                                    }}
-                                    onMouseEnter={(e) => { e.currentTarget.style.transform = 'translateY(-5px)'; e.currentTarget.style.borderColor = 'var(--color-primary)'; }}
-                                    onMouseLeave={(e) => { e.currentTarget.style.transform = 'translateY(0)'; e.currentTarget.style.borderColor = 'rgba(255,255,255,0.1)'; }}
-                                >
-                                    <div style={{ width: '50px', height: '50px', background: 'var(--color-primary)', borderRadius: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '1rem' }}>
-                                        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /><polyline points="9 22 9 12 15 12 15 22" /></svg>
-                                    </div>
-                                    <h3 style={{ fontSize: '1.25rem', marginBottom: '0.5rem', color: 'white' }}>{t('user_type.residential_title')}</h3>
-                                    <p style={{ color: '#94a3b8', fontSize: '0.9rem' }}>
-                                        {t('user_type.residential_desc')}
-                                    </p>
-                                </button>
-
-                                {/* SME Card */}
-                                <button
-                                    onClick={() => { setUserType('sme'); setStep(1); }}
-                                    className="card"
-                                    style={{
-                                        textAlign: 'left', cursor: 'pointer', transition: 'all 0.3s',
-                                        border: '1px solid rgba(255,255,255,0.1)', background: 'rgba(255,255,255,0.05)'
-                                    }}
-                                    onMouseEnter={(e) => { e.currentTarget.style.transform = 'translateY(-5px)'; e.currentTarget.style.borderColor = 'var(--color-secondary)'; }}
-                                    onMouseLeave={(e) => { e.currentTarget.style.transform = 'translateY(0)'; e.currentTarget.style.borderColor = 'rgba(255,255,255,0.1)'; }}
-                                >
-                                    <div style={{ width: '50px', height: '50px', background: 'var(--color-secondary)', borderRadius: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '1rem' }}>
-                                        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#0f172a" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect width="16" height="20" x="4" y="2" rx="2" ry="2" /><path d="M9 22v-4h6v4" /><path d="M8 6h.01" /><path d="M16 6h.01" /><path d="M12 6h.01" /><path d="M12 10h.01" /><path d="M12 14h.01" /><path d="M16 10h.01" /><path d="M16 14h.01" /><path d="M8 10h.01" /><path d="M8 14h.01" /></svg>
-                                    </div>
-                                    <h3 style={{ fontSize: '1.25rem', marginBottom: '0.5rem', color: 'white' }}>{t('user_type.sme_title')}</h3>
-                                    <p style={{ color: '#94a3b8', fontSize: '0.9rem' }}>
-                                        {t('user_type.sme_desc')}
-                                    </p>
-                                </button>
-                            </div>
-                        </div>
+                        <StartScreen
+                            userType={userType}
+                            onStart={handleStart}
+                            header={<RdHeader dark onHome={() => setStep(0)} onHelp={() => setShowManual(true)} onAbout={() => setShowAbout(true)} onStaff={handleAdminClick} />}
+                        />
                     )}
 
-                    {/* STEP 1: CALCULATOR */}
                     {(step === 1 || (step === 3 && !results)) && (
-                        <div style={{ width: '100%' }}>
-                            <GuidedCalculator
-                                userType={userType}
-                                appliances={appliances}
-                                setAppliances={setAppliances}
-                                outageHours={outageHours}
-                                setOutageHours={setOutageHours}
-                                phase={phase}
-                                setPhase={setPhase}
-                                systemType={systemType}
-                                setSystemType={setSystemType}
-                                outageDaysPerWeek={outageDaysPerWeek}
-                                setOutageDaysPerWeek={setOutageDaysPerWeek}
-                                outageStartHour={outageStartHour}
-                                setOutageStartHour={setOutageStartHour}
-                                outagePatternKnown={outagePatternKnown}
-                                setOutagePatternKnown={setOutagePatternKnown}
-                                currency={currency}
-                                localPrices={localPrices}
-                                setLocalPrices={setLocalPrices}
-                                intlDefaults={{ fuel: constants.INTL_FUEL_PRICE_USD_PER_LITER, grid: constants.INTL_GRID_PRICE_USD_PER_KWH }}
-                                site={site}
-                                setSite={setSite}
-                                defaultPsh={constants.PEAK_SUN_HOURS}
-                                applianceCatalog={applianceCatalog}
-                                isLoadingCatalog={isLoadingCatalog}
-                                onCalculate={() => handleCalculate()}
-                                onBack={() => setStep(0)}
-                            />
-                        </div>
+                        <GuidedCalculator
+                            renderHeader={(s) => <RdHeader step={s} onHome={() => setStep(0)} onHelp={() => setShowManual(true)} />}
+                            startLabel={startLabel}
+                            onPresetChange={setStartLabel}
+                            userType={userType}
+                            appliances={appliances}
+                            setAppliances={setAppliances}
+                            outageHours={outageHours}
+                            setOutageHours={setOutageHours}
+                            phase={phase}
+                            setPhase={setPhase}
+                            systemType={systemType}
+                            setSystemType={setSystemType}
+                            outageDaysPerWeek={outageDaysPerWeek}
+                            setOutageDaysPerWeek={setOutageDaysPerWeek}
+                            outageStartHour={outageStartHour}
+                            setOutageStartHour={setOutageStartHour}
+                            outagePatternKnown={outagePatternKnown}
+                            setOutagePatternKnown={setOutagePatternKnown}
+                            currency={currency}
+                            localPrices={localPrices}
+                            setLocalPrices={setLocalPrices}
+                            intlDefaults={{ fuel: constants.INTL_FUEL_PRICE_USD_PER_LITER, grid: constants.INTL_GRID_PRICE_USD_PER_KWH }}
+                            site={site}
+                            setSite={setSite}
+                            defaultPsh={constants.PEAK_SUN_HOURS}
+                            applianceCatalog={applianceCatalog}
+                            isLoadingCatalog={isLoadingCatalog}
+                            onCalculate={() => handleCalculate()}
+                            onBack={() => setStep(0)}
+                        />
                     )}
 
-                    {/* STEP 3: RESULTS DASHBOARD */}
                     {step === 3 && results && (
-                        <div className="animate-fade-in">
-                            <div>
-                                <button
-                                    onClick={() => setStep(1)}
-                                    style={{
-                                        background: 'transparent', border: 'none', color: 'var(--color-text-muted)',
-                                        display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem', cursor: 'pointer'
-                                    }}>
-                                    <ArrowLeft size={16} /> Edit Profile
-                                </button>
-
-                                <PremiumResults
-                                    systemSize={results.systemSize}
-                                    financials={results.financials}
-                                    comparisonData={results.comparisonData}
-                                    hourlyData={results.hourlyData}
-                                    hourlyNote={results.hourlyNote}
-                                    hourlySummary={results.hourlySummary}
-                                    quote={results.quote}
-                                    outageDaysPerWeek={results.config.outageDaysPerWeek}
-                                    currency={results.currency}
-                                    onSelectPackage={(hours) => handleCalculate({ outageHours: hours })}
-                                    onOpenAdvisory={handleOpenAdvisory}
-                                    onFinance={() => setShowLoanCalculator(true)}
-                                    userType={userType}
-                                    outageHours={outageHours}
-                                    constants={results.pricedConstants || constants}
-                                />
-                            </div>
-                        </div>
+                        <>
+                            <RdHeader step={3} onHome={() => setStep(0)} onHelp={() => setShowManual(true)}
+                                right={<button className="link" onClick={() => setStep(1)}>&larr; Change my answers</button>} />
+                            <PremiumResults
+                                systemSize={results.systemSize}
+                                financials={results.financials}
+                                comparisonData={results.comparisonData}
+                                hourlyData={results.hourlyData}
+                                hourlyNote={results.hourlyNote}
+                                hourlySummary={results.hourlySummary}
+                                quote={results.quote}
+                                outageDaysPerWeek={results.config.outageDaysPerWeek}
+                                currency={results.currency}
+                                onSelectPackage={(hours) => handleCalculate({ outageHours: hours })}
+                                onOpenAdvisory={handleOpenAdvisory}
+                                onFinance={() => setShowLoanCalculator(true)}
+                                userType={userType}
+                                outageHours={outageHours}
+                                constants={results.pricedConstants || constants}
+                                buildingLabel={buildingLabel}
+                            />
+                        </>
                     )}
+                </div>
 
+                <div>
                     {/* MODALS */}
 
                     {/* NEW ADVISORY MODAL (Replaces LeadCapture) */}
@@ -970,7 +769,7 @@ function App() {
                         </div>
                     )}
 
-                </main>
+                </div>
 
                 {/* ADMIN / FIELD LOGIN MODAL */}
                 {showAdminLogin && (
