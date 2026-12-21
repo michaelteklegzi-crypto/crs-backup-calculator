@@ -79,7 +79,8 @@ const DESCRIPTIONS = {
     INTL_GRID_INFLATION_RATE: "Outside Ethiopia: yearly electricity price increase (decimal).",
     INTL_FUEL_INFLATION_RATE: "Outside Ethiopia: yearly diesel price increase (decimal).",
     QUOTE_VALID_DAYS: "Days a quote stays valid (prices follow the exchange rate).",
-    SPEC_INVERTER_KW_3PH: "Capacity of a single 3-Phase Inverter Unit (kW)."
+    SPEC_INVERTER_KW_3PH: "Capacity of a single 3-Phase Inverter Unit (kW).",
+    MIN_BATTERIES_3PH: "Fewest battery packs in a 3-phase system (e.g. 3)."
 };
 
 const AdminPanel = ({ constants, onUpdate, isOpen, onClose, applianceCatalog, fetchApplianceCatalog, userRole, currentUser, onSignOut, onPushToCalculator }) => {

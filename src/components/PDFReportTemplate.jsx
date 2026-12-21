@@ -3,6 +3,7 @@ import {
     AreaChart, Area, LineChart, Line, ComposedChart,
     XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer
 } from 'recharts';
+import { phaseFootnote } from '../utils/logic';
 import { ShieldCheck, Zap, Battery, Sun, DollarSign, Activity, CheckCircle, Info, AlertTriangle } from 'lucide-react';
 
 // includeFinance=false gives a technical-only report: no prices, savings or price validity.
@@ -12,6 +13,7 @@ const PDFReportTemplate = ({ reportId, systemSize, financials, hourlyData, clien
     if (!systemSize || !financials) return <div id={reportId}>Invalid Configuration</div>;
 
     const { batteryKwh, inverterKw, pvKw } = systemSize.recommended;
+    const phaseNote = phaseFootnote(systemSize, quote?.settings, { withPrice: includeFinance });
     const { capexSolar, capexDiesel, analysis } = financials;
 
     const formatCurrency = (val) => new Intl.NumberFormat((currency || quote?.currency) === 'USD' ? 'en-US' : 'en-ET', {
@@ -78,7 +80,8 @@ const PDFReportTemplate = ({ reportId, systemSize, financials, hourlyData, clien
                     
                     <div style={{ marginBottom: '24px' }}>
                         <div style={{ fontSize: '13px', color: colors.mutedText, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Estimated Total System CAPEX</div>
-                        <div style={{ fontSize: '36px', fontWeight: 800, color: colors.slateText, lineHeight: 1.2 }}>{formatCurrency(capexSolar)}</div>
+                        <div style={{ fontSize: '36px', fontWeight: 800, color: colors.slateText, lineHeight: 1.2 }}>{formatCurrency(capexSolar)}{phaseNote ? <sup style={{ fontSize: '18px', fontWeight: 700 }}>*</sup> : null}</div>
+                        {phaseNote && <div style={{ fontSize: '11px', color: colors.mutedText, marginTop: '4px' }}>* Assumes a single-phase grid connection. See the note below.</div>}
                     </div>
 
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', borderTop: `1px solid ${colors.border}`, paddingTop: '16px' }}>
@@ -312,6 +315,7 @@ const PDFReportTemplate = ({ reportId, systemSize, financials, hourlyData, clien
                     {quote?.settings && includeFinance ? `; battery sized at ${Math.round((quote.settings.BATTERY_EOL_CAPACITY ?? 0.8) * 100)}% end-of-life capacity, DoD ${Math.round((quote.settings.DEPTH_OF_DISCHARGE ?? 0.9) * 100)}%; diesel ${Number(quote.settings.FUEL_PRICE_PER_LITER).toFixed(2)} ${quote.currency || 'ETB'}/L; grid ${Number(quote.settings.GRID_PRICE_PER_KWH).toFixed(2)} ${quote.currency || 'ETB'}/kWh${quote.currency === 'USD' && quote.etbPerUsd ? `; equipment converted at ${quote.etbPerUsd} ETB/USD (CBE rate incl. hedge)` : ''}` : ''}.
                     {quote?.settings && !includeFinance ? ` Battery sized at ${Math.round((quote.settings.BATTERY_EOL_CAPACITY ?? 0.8) * 100)}% end-of-life capacity, DoD ${Math.round((quote.settings.DEPTH_OF_DISCHARGE ?? 0.9) * 100)}%. This technical report does not include prices; a priced quote is available on request.` : ''}
                     {includeFinance && quote?.validUntil ? ` Prices depend on the exchange rate and are valid until ${new Date(quote.validUntil).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}.` : ''}
+                    {phaseNote && <><br /><br /><strong style={{ color: colors.slateText }}>{includeFinance ? '* ' : ''}Grid connection:</strong> {phaseNote}</>}
                     <br /><br />
                     <strong style={{ color: colors.slateText }}>Disclaimer:</strong> System performance projections are based on modeled load assumptions, 
                     irradiation estimates, inverter efficiency factors, and simulated operating conditions. Actual field performance may vary depending 
