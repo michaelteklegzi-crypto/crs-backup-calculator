@@ -15,6 +15,7 @@ const PDFReportTemplate = ({ reportId, systemSize, financials, hourlyData, clien
     const { batteryKwh, inverterKw, pvKw } = systemSize.recommended;
     const phaseNote = phaseFootnote(systemSize, quote?.settings, { withPrice: includeFinance });
     const { capexSolar, capexDiesel, analysis } = financials;
+    const bill = financials.billSaving || null;
 
     const formatCurrency = (val) => new Intl.NumberFormat((currency || quote?.currency) === 'USD' ? 'en-US' : 'en-ET', {
         style: 'currency', currency: currency || quote?.currency || 'ETB', maximumFractionDigits: 0
@@ -84,20 +85,25 @@ const PDFReportTemplate = ({ reportId, systemSize, financials, hourlyData, clien
                         {phaseNote && <div style={{ fontSize: '11px', color: colors.mutedText, marginTop: '4px' }}>* Assumes a single-phase grid connection. See the note below.</div>}
                     </div>
 
+                    {bill && (
+                        <div style={{ borderTop: `1px solid ${colors.border}`, paddingTop: '16px', marginBottom: '16px' }}>
+                            <div style={{ fontSize: '12px', color: colors.mutedText }}>{bill.offGrid ? 'Yearly electricity bill saving (off grid: no bill)' : 'Yearly electricity bill saving'}</div>
+                            <div style={{ fontSize: '26px', fontWeight: 800, color: colors.secondary, lineHeight: 1.2 }}>{formatCurrency(bill.year1)}</div>
+                            <div style={{ fontSize: '12px', color: colors.mutedText, marginTop: '2px' }}>
+                                About {formatCurrency(bill.monthly1)} a month. {formatCurrency(bill.total10)} over 10 years, with electricity prices rising {bill.priceRisePercent}% a year.
+                            </div>
+                        </div>
+                    )}
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', borderTop: `1px solid ${colors.border}`, paddingTop: '16px' }}>
                         <div>
-                            <div style={{ fontSize: '12px', color: colors.mutedText }}>Projected ROI Period</div>
-                            {financials.roiYears === 0
-                                ? <div style={{ fontSize: '15px', fontWeight: 700, color: colors.primary, lineHeight: 1.3 }}>Lower upfront cost than a generator</div>
-                                : <div style={{ fontSize: '20px', fontWeight: 700, color: colors.primary }}>{financials.roiYears} Years</div>}
+                            <div style={{ fontSize: '12px', color: colors.mutedText }}>5-year saving against a diesel generator</div>
+                            <div style={{ fontSize: '20px', fontWeight: 700, color: colors.slateText }}>{formatCurrency(analysis.tco5YearDiesel - analysis.tco5YearSolar)}</div>
                         </div>
                         <div>
-                            <div style={{ fontSize: '12px', color: colors.mutedText }}>Estimated Annual Utility Offset</div>
-                            <div style={{ fontSize: '20px', fontWeight: 700, color: colors.secondary }}>{formatCurrency(analysis.annualBillSavings)}</div>
-                        </div>
-                        <div style={{ gridColumn: '1 / -1', marginTop: '8px' }}>
-                            <div style={{ fontSize: '12px', color: colors.mutedText }}>Projected 5-Year Lifecycle Savings (vs. Diesel Baseline)</div>
-                            <div style={{ fontSize: '20px', fontWeight: 700, color: colors.slateText }}>{formatCurrency(analysis.tco5YearDiesel - analysis.tco5YearSolar)}</div>
+                            <div style={{ fontSize: '12px', color: colors.mutedText }}>Payback against a generator</div>
+                            {financials.roiYears === 0
+                                ? <div style={{ fontSize: '15px', fontWeight: 700, color: colors.primary, lineHeight: 1.3 }}>Lower upfront cost than a generator</div>
+                                : <div style={{ fontSize: '20px', fontWeight: 700, color: colors.primary }}>{financials.roiYears} {financials.roiYears === 1 ? 'year' : 'years'}</div>}
                         </div>
                     </div>
                 </div>
@@ -316,6 +322,9 @@ const PDFReportTemplate = ({ reportId, systemSize, financials, hourlyData, clien
                     {quote?.settings && !includeFinance ? ` Battery sized at ${Math.round((quote.settings.BATTERY_EOL_CAPACITY ?? 0.8) * 100)}% end-of-life capacity, DoD ${Math.round((quote.settings.DEPTH_OF_DISCHARGE ?? 0.9) * 100)}%. This technical report does not include prices; a priced quote is available on request.` : ''}
                     {includeFinance && quote?.validUntil ? ` Prices depend on the exchange rate and are valid until ${new Date(quote.validUntil).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}.` : ''}
                     {phaseNote && <><br /><br /><strong style={{ color: colors.slateText }}>{includeFinance ? '* ' : ''}Grid connection:</strong> {phaseNote}</>}
+                    {includeFinance && bill && <><br /><br /><strong style={{ color: colors.slateText }}>Electricity bill:</strong> {bill.source === 'bill'
+                        ? `Based on the customer's bill of ${formatCurrency(bill.monthlyBill)} a month, raised to ${formatCurrency(bill.adjustedMonthlyBill)} for about ${bill.avgOutageHours} hours of blackout a day, giving ${bill.pricePerKwh} per kWh.`
+                        : `Price ${bill.pricePerKwh} per kWh${bill.priceSource ? ` (${bill.priceSource})` : ''}.`} Prices assumed to rise {bill.priceRisePercent}% a year. The bill today is {formatCurrency(bill.billTodayYearly)} a year; with this system, {formatCurrency(bill.billWithYearly)}.</>}
                     <br /><br />
                     <strong style={{ color: colors.slateText }}>Disclaimer:</strong> System performance projections are based on modeled load assumptions, 
                     irradiation estimates, inverter efficiency factors, and simulated operating conditions. Actual field performance may vary depending 

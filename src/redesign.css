@@ -298,6 +298,21 @@
 .rd-help-steps ol { margin: 0; padding-left: 18px; display: grid; gap: 8px; color: var(--ink-2); }
 @media (max-width: 900px) { .rd-help { grid-template-columns: 1fr; } }
 
+/* Electricity bill card (PremiumResults) */
+.rd-bill-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px; align-items: end; }
+.rd-bill h2 { margin-bottom: 8px; }
+.rd-bill-big { font-size: 40px; line-height: 1.08; font-weight: 780; color: var(--green); font-variant-numeric: tabular-nums; }
+.rd-bill-totals { display: grid; grid-template-columns: repeat(3, auto); gap: 28px; margin: 0; }
+.rd-bill-totals dt { font-size: 13px; color: var(--muted); }
+.rd-bill-totals dd { margin: 2px 0 0; font-size: 20px; font-weight: 720; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rd-bill-bars { margin-top: 22px; display: grid; gap: 6px; }
+.rd-bill-bars div { display: flex; justify-content: space-between; font-size: 14px; }
+.rd-bill-bars i { display: block; height: 14px; border-radius: 4px; margin-bottom: 8px; }
+.rd-offgrid { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
+.rd-offgrid > div { flex: 1 1 320px; }
+@media (max-width: 900px) { .rd-bill-head { grid-template-columns: 1fr; } }
+@media (max-width: 720px) { .rd-bill-big { font-size: 30px; } .rd-bill-totals { gap: 14px; } .rd-bill-totals dd { font-size: 16px; } }
+
 /* Tablet */
 @media (max-width: 1100px) {
   .rd-hero-grid { grid-template-columns: 1fr; gap: 32px; }

@@ -7,6 +7,7 @@ import {
     calculateFinancials,
     calculateHourlyEnergy,
     phaseFootnote,
+    localizeConstants,
     checkOptimality,
     getSurgeFactor,
     getCoincidenceFactor,
@@ -325,8 +326,73 @@ describe('settings migration', () => {
         const m = migrateSettings({ BATTERY_RESERVE_PERCENT: 10, COST_UNIT_BATTERY: 200000 });
         expect(m.BATTERY_RESERVE_PERCENT).toBe(0);
         expect(m.COST_UNIT_BATTERY).toBe(200000);
-        expect(m.SETTINGS_VERSION).toBe(2);
+        expect(m.SETTINGS_VERSION).toBe(3);
         expect(migrateSettings({ SETTINGS_VERSION: 2, BATTERY_RESERVE_PERCENT: 5 }).BATTERY_RESERVE_PERCENT).toBe(5);
+    });
+
+    it('v3: old 3 birr price becomes 5.1; old 5% world price rise becomes 15%; custom values kept', async () => {
+        const { migrateSettings } = await import('./logic');
+        const m = migrateSettings({ SETTINGS_VERSION: 2, GRID_PRICE_PER_KWH: 3, INTL_GRID_INFLATION_RATE: 0.05 });
+        expect(m).toMatchObject({ GRID_PRICE_PER_KWH: 5.1, INTL_GRID_INFLATION_RATE: 0.15, SETTINGS_VERSION: 3 });
+        expect(migrateSettings({ SETTINGS_VERSION: 2, GRID_PRICE_PER_KWH: 4.2 }).GRID_PRICE_PER_KWH).toBe(4.2);
+        expect(migrateSettings({ SETTINGS_VERSION: 3, GRID_PRICE_PER_KWH: 3 }).GRID_PRICE_PER_KWH).toBe(3);
+    });
+});
+
+describe('electricity bill saving', () => {
+    it('solar: year 1, 5 and 10-year totals grow with the yearly price rise', () => {
+        const s = calculateSystemSize(VILLA, 4, '1-phase', C);
+        const { billSaving: b } = calculateFinancials(s, { outageHoursPerDay: 4 }, C);
+        expect(b.year1).toBeGreaterThan(0);
+        expect(b.monthly1).toBe(Math.round(b.year1 / 12));
+        expect(b.total5).toBeGreaterThan(5 * b.year1 * 0.95);
+        expect(b.total10).toBeGreaterThan(2 * b.total5);
+        expect(b.priceRisePercent).toBe(Math.round(C.GRID_INFLATION_RATE * 100));
+        expect(b.source).toBe('tariff');
+        expect(b.cutPercent).toBeGreaterThan(0);
+    });
+
+    it('battery only: no bill saving', () => {
+        const s = calculateSystemSize(VILLA, 4, '1-phase', C, { systemType: SYSTEM_TYPES.BATTERY_ONLY });
+        expect(calculateFinancials(s, { outageHoursPerDay: 4 }, C).billSaving).toBeNull();
+    });
+
+    it('monthly bill outside Ethiopia: scaled up for blackout hours, gives the price per kWh, cross-checked', () => {
+        const priced = localizeConstants(C, { currency: 'USD', etbPerUsd: 150, countryCode: 'ke' });
+        expect(priced.GRID_PRICE_PER_KWH).toBe(0.202);
+        const s = calculateSystemSize(VILLA, 4, '1-phase', priced);
+        const annualKwh = s.totalDailyEnergyWh / 1000 * 365;
+        const f = calculateFinancials(s, { outageHoursPerDay: 4, outageDaysPerWeek: 7, monthlyBill: 100 }, priced);
+        const b = f.billSaving;
+        expect(b.source).toBe('bill');
+        expect(b.adjustedMonthlyBill).toBe(Math.round(100 * 24 / 20));
+        expect(b.pricePerKwh).toBeCloseTo(100 * 24 / 20 * 12 / annualKwh, 3);
+        expect(['ok', 'high', 'low']).toContain(b.check);
+        expect(b.priceRisePercent).toBe(15);
+        // a bill far above typical is flagged
+        expect(calculateFinancials(s, { outageHoursPerDay: 4, monthlyBill: 2000 }, priced).billSaving.check).toBe('high');
+    });
+
+    it('unknown country falls back to the regional average', () => {
+        expect(localizeConstants(C, { currency: 'USD', etbPerUsd: 150, countryCode: 'dj' }).GRID_PRICE_PER_KWH).toBe(0.141);
+        expect(localizeConstants(C, { currency: 'USD', etbPerUsd: 150, countryCode: 'fr' }).GRID_PRICE_PER_KWH).toBe(0.179);
+    });
+
+    it('off grid: every appliance, bigger battery and solar, no bill left', () => {
+        const normal = calculateSystemSize(VILLA, 4, '1-phase', C);
+        const og = calculateSystemSize(VILLA, 4, '1-phase', C, { offGrid: true });
+        expect(og.offGrid).toBe(true);
+        expect(og.recommended.batteryKwh).toBeGreaterThanOrEqual(normal.recommended.batteryKwh);
+        expect(og.requirements.batteryKwh).toBeGreaterThan(normal.requirements.batteryKwh);
+        expect(og.requirements.pvKw).toBeGreaterThan(normal.requirements.pvKw);
+        const f = calculateFinancials(og, { outageHoursPerDay: 4 }, C);
+        expect(f.billSaving.billWithYearly).toBe(0);
+        expect(f.billSaving.cutPercent).toBe(100);
+        const n = calculateFinancials(normal, { outageHoursPerDay: 4 }, C).billSaving;
+        expect(f.billSaving.billTodayYearly).toBe(n.billTodayYearly); // same starting bill for every option
+        expect(f.billSaving.year1).toBeGreaterThanOrEqual(n.year1);
+        // battery-only cannot be off grid
+        expect(calculateSystemSize(VILLA, 4, '1-phase', C, { offGrid: true, systemType: SYSTEM_TYPES.BATTERY_ONLY }).offGrid).toBe(false);
     });
 });
 
