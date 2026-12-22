@@ -1,3 +1,4 @@
+import { typicalGridPrice } from '../data/gridTariffs.js';
 /**
  * CRS Backup Power Calculator - sizing & finance engine
  *
@@ -61,7 +62,7 @@ export const DEFAULT_CONSTANTS = {
     MAINTENANCE_ANNUAL_BATTERY_ONLY: 2000,
 
     // ---- Grid ----
-    GRID_PRICE_PER_KWH: 3,
+    GRID_PRICE_PER_KWH: 5.1, // EEU top residential tier (birr/kWh); solar saves the most expensive kWh first
     GRID_INFLATION_RATE: 0.12,
 
     // ---- Financial risk & currency ----
@@ -70,7 +71,9 @@ export const DEFAULT_CONSTANTS = {
     // Outside Ethiopia quotes are in USD; local running costs are entered by the customer, pre-filled with these
     INTL_FUEL_PRICE_USD_PER_LITER: 1.2,
     INTL_GRID_PRICE_USD_PER_KWH: 0.15,
-    INTL_GRID_INFLATION_RATE: 0.05,
+    INTL_GRID_INFLATION_RATE: 0.15, // Outside Ethiopia: electricity price rise per year
+    OFFGRID_NIGHT_HOURS: 14, // Off grid: hours a day the battery carries the building (no sun)
+    OFFGRID_PV_MARGIN: 1.1, // Off grid: extra solar on top of the cloudiest-month need
     INTL_FUEL_INFLATION_RATE: 0.05,
 
     // ---- Diesel generator comparison ----
@@ -108,6 +111,12 @@ export function migrateSettings(saved) {
         if (Number(out.SYSTEM_EFFICIENCY) === 0.85) delete out.SYSTEM_EFFICIENCY;
         out.SETTINGS_VERSION = 2;
     }
+    if (!(Number(out.SETTINGS_VERSION) >= 3)) {
+        // Dec 2026: Ethiopian price to the current EEU top tier; 15%/year rise outside Ethiopia
+        if (Number(out.GRID_PRICE_PER_KWH) === 3) out.GRID_PRICE_PER_KWH = 5.1;
+        if (Number(out.INTL_GRID_INFLATION_RATE) === 0.05) out.INTL_GRID_INFLATION_RATE = 0.15;
+        out.SETTINGS_VERSION = 3;
+    }
     return out;
 }
 
@@ -132,14 +141,18 @@ export function currencyForSite(site) {
  * generator are converted at the hedged CBE rate (the same rate the ETB prices were built with), and the
  * customer's local diesel and electricity prices (USD) replace the Ethiopian ones, with international inflation.
  */
-export function localizeConstants(constants, { currency = 'ETB', etbPerUsd, fuelPriceUsd, gridPriceUsd } = {}) {
+export function localizeConstants(constants, { currency = 'ETB', etbPerUsd, fuelPriceUsd, gridPriceUsd, countryCode } = {}) {
     const c = { ...DEFAULT_CONSTANTS, ...constants };
-    if (currency !== 'USD') return c;
+    if (currency !== 'USD') return { ...c, GRID_PRICE_SOURCE: 'the Ethiopian Electric Utility tariff' };
+    const typical = typicalGridPrice(countryCode);
     const rate = (num(etbPerUsd, 0) > 0 ? num(etbPerUsd) : c.ETB_PER_USD) * (1 + num(c.EXCHANGE_RATE_HEDGE_PERCENT, 0) / 100);
     const out = { ...c };
     MONEY_KEYS.forEach(k => { out[k] = num(c[k]) / rate; });
     out.FUEL_PRICE_PER_LITER = num(fuelPriceUsd, 0) > 0 ? num(fuelPriceUsd) : c.INTL_FUEL_PRICE_USD_PER_LITER;
-    out.GRID_PRICE_PER_KWH = num(gridPriceUsd, 0) > 0 ? num(gridPriceUsd) : c.INTL_GRID_PRICE_USD_PER_KWH;
+    out.GRID_PRICE_PER_KWH = num(gridPriceUsd, 0) > 0 ? num(gridPriceUsd) : typical.usd;
+    out.GRID_PRICE_SOURCE = num(gridPriceUsd, 0) > 0 ? 'the price you entered' : `the ${typical.source}`;
+    out.GRID_PRICE_TYPICAL = typical.usd;
+    out.GRID_PRICE_TYPICAL_SOURCE = typical.source;
     out.GRID_INFLATION_RATE = c.INTL_GRID_INFLATION_RATE;
     out.INFLATION_RATE = c.INTL_FUEL_INFLATION_RATE;
     out.CURRENCY = 'USD';
@@ -247,7 +260,9 @@ export function getCoincidenceFactor(applianceCount) {
  */
 export function calculateSystemSize(loadProfile, outageHours, phase = 'unknown', constants = DEFAULT_CONSTANTS, options = {}) {
     const c = { ...DEFAULT_CONSTANTS, ...constants };
-    const outage = Math.max(0, num(outageHours));
+    // Off grid: every appliance, every night, sized for the cloudiest month; solar only
+    const offGrid = !!options.offGrid && options.systemType !== SYSTEM_TYPES.BATTERY_ONLY;
+    const outage = offGrid ? Math.max(0, num(c.OFFGRID_NIGHT_HOURS, 14)) : Math.max(0, num(outageHours));
     const systemType = options.systemType === SYSTEM_TYPES.BATTERY_ONLY ? SYSTEM_TYPES.BATTERY_ONLY : SYSTEM_TYPES.SOLAR;
     const site = resolveSite(options.site, c);
 
@@ -257,8 +272,8 @@ export function calculateSystemSize(loadProfile, outageHours, phase = 'unknown',
         quantity: Math.max(0, num(item.quantity, 1)),
         hours: Math.min(24, Math.max(0, num(item.hours))),
         dutyCycle: item.dutyCycle !== undefined ? Math.min(1, Math.max(0, num(item.dutyCycle, 1))) : 1.0,
-        backup: item.backup !== false,
-        backupHours: item.backupHours,
+        backup: offGrid ? true : item.backup !== false,
+        backupHours: offGrid ? undefined : item.backupHours,
         surgeFactor: getSurgeFactor(item, c)
     }));
 
@@ -297,10 +312,15 @@ export function calculateSystemSize(loadProfile, outageHours, phase = 'unknown',
 
     // 4. PV: daily energy / (design sun hours x PV efficiency)
     const pvEfficiency = pvSystemEfficiency(c, site.tMax);
-    const designPsh = c.PV_SIZE_TO_WORST_MONTH ? site.worstPsh : site.annualPsh;
+    const designPsh = (c.PV_SIZE_TO_WORST_MONTH || offGrid) ? site.worstPsh : site.annualPsh;
     let requiredPVKw = 0, numPanels = 0, displayedPvKw = 0;
     if (systemType === SYSTEM_TYPES.SOLAR) {
         requiredPVKw = (totalDailyEnergyWh / 1000) / (designPsh * pvEfficiency);
+        if (offGrid && totalDailyEnergyWh > 0) {
+            // The night share passes through the battery: add its losses, plus a margin
+            const nightShare = Math.min(1, backupEnergyWh / totalDailyEnergyWh);
+            requiredPVKw *= (1 + nightShare * (1 / (c.INVERTER_EFFICIENCY * c.GRID_CHARGE_EFFICIENCY) - 1)) * num(c.OFFGRID_PV_MARGIN, 1.1);
+        }
         numPanels = Math.max(c.MIN_PV_PANELS, Math.ceil((requiredPVKw * 1000) / c.SPEC_PV_WATTAGE - 1e-9));
         displayedPvKw = (numPanels * c.SPEC_PV_WATTAGE) / 1000;
     }
@@ -328,6 +348,7 @@ export function calculateSystemSize(loadProfile, outageHours, phase = 'unknown',
 
     return {
         systemType,
+        offGrid,
         totalDailyEnergyWh,
         backupEnergyWh,
         measuredPeakW: measuredPeakW || null,
@@ -430,6 +451,7 @@ export function calculateFinancials(systemSize, userInputs, constantsIn = DEFAUL
     const c = { ...DEFAULT_CONSTANTS, ...constantsIn };
     const { units, pvKw, is3Phase } = systemSize.recommended;
     const { outageHoursPerDay } = userInputs;
+    const offGrid = !!systemSize.offGrid;
     // Outages don't happen every day everywhere: scale running costs by days per week
     const outageDaysPerWeek = Math.min(7, Math.max(0, num(userInputs.outageDaysPerWeek, 7)));
     const outageShare = outageDaysPerWeek / 7;
@@ -449,11 +471,29 @@ export function calculateFinancials(systemSize, userInputs, constantsIn = DEFAUL
     // 2. Energy
     const dailyLoadKwh = systemSize.totalDailyEnergyWh / 1000;
     const annualLoadKwh = dailyLoadKwh * 365;
-    const dailyOutageKwh = systemSize.backupEnergyWh !== undefined
+    const dailyOutageKwh = systemSize.backupEnergyWh !== undefined && !offGrid
         ? systemSize.backupEnergyWh / 1000
         : (outageHoursPerDay / 24) * dailyLoadKwh;
     const annualOutageKwh = dailyOutageKwh * 365 * outageShare;
     const annualGridKwh_DieselScenario = Math.max(0, annualLoadKwh - annualOutageKwh);
+
+    // Electricity price. Outside Ethiopia the customer may give their average monthly bill: it only
+    // covers the hours the grid was on, so it is scaled up for the blackout hours, then divided by the
+    // building's yearly use to give the price they really pay per kWh.
+    const typicalPrice = num(c.GRID_PRICE_TYPICAL, 0) || null;
+    const monthlyBill = Math.max(0, num(userInputs.monthlyBill, 0));
+    let billBasis = { source: 'tariff', priceSource: c.GRID_PRICE_SOURCE || null };
+    if (monthlyBill > 0 && annualLoadKwh > 0) {
+        const avgOutageHours = Math.min(23, outageHoursPerDay * outageShare);
+        const adjustedMonthlyBill = monthlyBill * 24 / (24 - avgOutageHours);
+        c.GRID_PRICE_PER_KWH = (adjustedMonthlyBill * 12) / annualLoadKwh;
+        const ratio = typicalPrice ? c.GRID_PRICE_PER_KWH / typicalPrice : 1;
+        billBasis = {
+            source: 'bill', monthlyBill, adjustedMonthlyBill: Math.round(adjustedMonthlyBill), avgOutageHours: Number(avgOutageHours.toFixed(1)),
+            typicalPrice, typicalSource: c.GRID_PRICE_TYPICAL_SOURCE || null,
+            check: ratio > 2 ? 'high' : ratio < 0.5 ? 'low' : 'ok'
+        };
+    }
 
     const dailyFuelLiters = generator.fuelLph * outageHoursPerDay;
     const annualFuelCostStart = dailyFuelLiters * 365 * outageShare * c.FUEL_PRICE_PER_LITER;
@@ -474,9 +514,20 @@ export function calculateFinancials(systemSize, userInputs, constantsIn = DEFAUL
     const chargingLossKwh = batteryOnly ? annualOutageKwh * (1 / c.GRID_CHARGE_EFFICIENCY - 1) : 0;
     const maintenance = batteryOnly ? c.MAINTENANCE_ANNUAL_BATTERY_ONLY : c.MAINTENANCE_ANNUAL_SOLAR;
 
+    // Month by month: in cloudy months the panels make less, so some grid power is still bought
+    // even when the yearly totals balance. Without monthly sun data, Addis Ababa's seasonal shape is used.
+    const DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    const ADDIS_SHAPE = [6.0, 6.3, 6.4, 6.1, 6.0, 5.2, 4.5, 4.6, 5.3, 5.8, 6.0, 5.9];
+    const monthlyPsh = site.monthlyPsh || ADDIS_SHAPE;
+    const sunWeight = monthlyPsh.map((p, m) => num(p) * DAYS[m]);
+    const sunTotal = sunWeight.reduce((a, b) => a + b, 0) || 1;
     const gridKwhSolarPath = (year) => {
+        if (offGrid) return 0; // no grid connection needed
         const solar = annualSolarYear1 * Math.pow(1 - c.PV_DEGRADATION_RATE, year - 1);
-        return Math.max(0, annualLoadKwh - solar) + chargingLossKwh;
+        if (solar <= 0) return annualLoadKwh + chargingLossKwh;
+        let grid = 0;
+        for (let m = 0; m < 12; m++) grid += Math.max(0, annualLoadKwh * DAYS[m] / 365 - solar * sunWeight[m] / sunTotal);
+        return grid + chargingLossKwh;
     };
 
     let cumulativeSolar = totalCapexSolar;
@@ -528,12 +579,34 @@ export function calculateFinancials(systemSize, userInputs, constantsIn = DEFAUL
     const year3TotalDiesel = Math.round(annualGridKwh_DieselScenario * c.GRID_PRICE_PER_KWH * gridRateY3 + annualFuelCostStart * fuelRateY3 + annualGenMaintenance);
     const year3TotalSolar = Math.round(maintenance + gridKwhSolarPath(3) * c.GRID_PRICE_PER_KWH * gridRateY3);
     const annualBillSavings = Math.round((annualGridKwh_DieselScenario - gridKwhSolarPath(1)) * c.GRID_PRICE_PER_KWH);
+    // Electricity bill: what the building pays the utility today vs with this system, with the yearly rise
+    // Today's bill: the building's use while the grid is on (the same for every option)
+    const annualGridKwhToday = annualLoadKwh * (1 - Math.min(23, outageHoursPerDay * outageShare) / 24);
+    const billYear = (y) => Math.max(0, annualGridKwhToday - gridKwhSolarPath(y)) * c.GRID_PRICE_PER_KWH * Math.pow(1 + c.GRID_INFLATION_RATE, y - 1);
+    const sumBill = (n) => { let t = 0; for (let y = 1; y <= n; y++) t += billYear(y); return Math.round(t); };
+    const billToday = annualGridKwhToday * c.GRID_PRICE_PER_KWH;
+    const billWith = gridKwhSolarPath(1) * c.GRID_PRICE_PER_KWH;
+    const billSaving = batteryOnly ? null : {
+        year1: Math.round(Math.max(0, billToday - billWith)),
+        monthly1: Math.round(Math.max(0, billToday - billWith) / 12),
+        total5: sumBill(5),
+        total10: sumBill(10),
+        billTodayYearly: Math.round(billToday),
+        billWithYearly: Math.round(billWith),
+        cutPercent: billToday > 0 ? Math.max(0, Math.min(100, Math.round((1 - billWith / billToday) * 100))) : 0,
+        priceRisePercent: Math.round(c.GRID_INFLATION_RATE * 100),
+        offGrid,
+        ...billBasis,
+        pricePerKwh: Number(c.GRID_PRICE_PER_KWH.toFixed(3))
+    };
     const solarFraction = annualLoadKwh > 0 && !batteryOnly
         ? Math.min(100, Math.round((Math.min(annualSolarYear1, annualLoadKwh) / annualLoadKwh) * 100))
         : 0;
 
     return {
         systemType: systemSize.systemType || SYSTEM_TYPES.SOLAR,
+        offGrid,
+        billSaving,
         capexSolar: totalCapexSolar,
         capexDiesel: totalCapexDiesel,
         panelCost: costPV,

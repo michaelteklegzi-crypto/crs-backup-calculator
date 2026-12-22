@@ -221,15 +221,18 @@ function App() {
     const handleCalculate = (override = {}) => {
         try {
             const hours = override.outageHours ?? outageHours;
+            const offGrid = systemType === 'solar' && !!override.offGrid; // chosen from the packages on the results page
             // Prices in the quote currency (ETB in Ethiopia, USD elsewhere)
             const priced = localizeConstants(constants, {
                 currency, etbPerUsd: etbPerUsd || constants.ETB_PER_USD,
-                fuelPriceUsd: Number(localPrices.fuelUsd) || null, gridPriceUsd: Number(localPrices.gridUsd) || null
+                fuelPriceUsd: Number(localPrices.fuelUsd) || null, gridPriceUsd: Number(localPrices.gridUsd) || null,
+                countryCode: site?.countryCode
             });
             const days = outagePatternKnown ? outageDaysPerWeek : 7;
-            const options = { systemType, site: systemType === 'solar' ? site : null, measuredPeakW };
+            const options = { systemType, site: systemType === 'solar' ? site : null, measuredPeakW, offGrid };
             const size = calculateSystemSize(appliances, hours, phase, priced, options);
-            const money = calculateFinancials(size, { outageHoursPerDay: hours, outageDaysPerWeek: days, userType }, priced);
+            const monthlyBill = currency === 'USD' ? Number(localPrices.billUsd) || 0 : 0;
+            const money = calculateFinancials(size, { outageHoursPerDay: hours, outageDaysPerWeek: days, userType, monthlyBill }, priced);
             const hourlyResult = calculateHourlyEnergy(size, size.totalDailyEnergyWh, userType, appliances, priced,
                 outagePatternKnown ? { outageStartHour, outageHours: hours } : {});
             const optim = checkOptimality(size, hours, priced);
@@ -259,6 +262,7 @@ function App() {
                     phase,
                     userType,
                     systemType,
+                    offGrid,
                     site,
                     measuredPeakW
                 },
@@ -638,7 +642,7 @@ function App() {
                             currency={currency}
                             localPrices={localPrices}
                             setLocalPrices={setLocalPrices}
-                            intlDefaults={{ fuel: constants.INTL_FUEL_PRICE_USD_PER_LITER, grid: constants.INTL_GRID_PRICE_USD_PER_KWH }}
+                            intlDefaults={{ fuel: constants.INTL_FUEL_PRICE_USD_PER_LITER, grid: constants.INTL_GRID_PRICE_USD_PER_KWH, gridRise: constants.INTL_GRID_INFLATION_RATE }}
                             site={site}
                             setSite={setSite}
                             defaultPsh={constants.PEAK_SUN_HOURS}
@@ -663,7 +667,7 @@ function App() {
                                 quote={results.quote}
                                 outageDaysPerWeek={results.config.outageDaysPerWeek}
                                 currency={results.currency}
-                                onSelectPackage={(hours) => handleCalculate({ outageHours: hours })}
+                                onSelectPackage={(hours, opts = {}) => handleCalculate(opts.offGrid ? { offGrid: true } : { outageHours: hours, offGrid: false })}
                                 onOpenAdvisory={handleOpenAdvisory}
                                 onFinance={() => setShowLoanCalculator(true)}
                                 userType={userType}

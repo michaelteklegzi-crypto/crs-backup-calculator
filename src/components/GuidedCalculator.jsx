@@ -1,4 +1,5 @@
 import { PRESETS } from '../data/presets';
+import { typicalGridPrice } from '../data/gridTariffs';
 import React, { useState, useEffect, useRef } from 'react';
 import SiteLocationPicker from './SiteLocationPicker';
 import { Zap, Home, Briefcase, Server, Plus, Trash2, X, Search } from 'lucide-react';
@@ -357,18 +358,21 @@ const GuidedCalculator = ({ userType, appliances, setAppliances, outageHours, se
                                 <SiteLocationPicker value={site} onChange={setSite} defaultPsh={defaultPsh} showSun={systemType === 'solar'} />
                                 {currency === 'USD' && (
                                     <div style={{ marginTop: 18, paddingTop: 16, borderTop: '1px solid var(--line)' }}>
-                                        <strong>Quoted in USD, with local running costs</strong>
-                                        <p className="muted small" style={{ margin: '4px 0 12px' }}>This place is outside Ethiopia. Enter local prices for the savings, or keep the typical values.</p>
+                                        <strong>Your electricity bill</strong>
+                                        <p className="muted small" style={{ margin: '4px 0 12px' }}>This place is outside Ethiopia, so the quote is in US dollars. Your average monthly bill shows what solar will save you. It only covers the hours you had power, so we add the blackout hours, then a {Math.round((intlDefaults.gridRise ?? 0.15) * 100)}% price rise each year.</p>
                                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
+                                            <label className="small"><strong>Average monthly bill, USD</strong> (optional)
+                                                <input type="number" min="0" step="1" inputMode="decimal" className="rd-input" placeholder="e.g. 80"
+                                                    value={localPrices.billUsd ?? ''} onChange={e => setLocalPrices && setLocalPrices({ ...localPrices, billUsd: e.target.value })} />
+                                            </label>
                                             <label className="small">Diesel, USD per litre
                                                 <input type="number" min="0" step="0.05" className="rd-input" placeholder={String(intlDefaults.fuel)}
                                                     value={localPrices.fuelUsd ?? ''} onChange={e => setLocalPrices && setLocalPrices({ ...localPrices, fuelUsd: e.target.value })} />
                                             </label>
-                                            <label className="small">Electricity, USD per kWh
-                                                <input type="number" min="0" step="0.01" className="rd-input" placeholder={String(intlDefaults.grid)}
-                                                    value={localPrices.gridUsd ?? ''} onChange={e => setLocalPrices && setLocalPrices({ ...localPrices, gridUsd: e.target.value })} />
-                                            </label>
                                         </div>
+                                        <p className="muted small" style={{ marginTop: 10 }}>
+                                            {(() => { const t = typicalGridPrice(site?.countryCode); return <>Without a bill we use the {t.source}: <strong>${t.usd.toFixed(3)} per kWh</strong>. With a bill, we check it against this price.</>; })()}
+                                        </p>
                                     </div>
                                 )}
                             </section>
