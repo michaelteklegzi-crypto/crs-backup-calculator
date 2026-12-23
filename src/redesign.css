@@ -388,3 +388,165 @@
   .rd-sunrow { grid-template-columns: auto auto !important; }
   .rd-sunrow > :last-child { grid-column: 1 / -1; }
 }
+
+/* ===== Results, 2026-12 refinement (PremiumResults.jsx, .rx) =====
+   One ledger in the client's order: 1 power stays on (the night band), 2 bill, 3 diesel.
+   Price sits in a sticky rail on desktop, a compact block plus a bottom bar on phone. */
+.rx { display: grid; grid-template-columns: minmax(0, 1fr) 340px; column-gap: 40px; align-items: start; padding-top: 28px; padding-bottom: 80px; }
+.rx > * { grid-column: 1; min-width: 0; }
+.rx > .rx-price { grid-column: 2; grid-row: 1 / span 4; position: sticky; top: 96px; }
+.rx-n { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; background: var(--ink); color: #fff; font-size: 15px; font-weight: 700; margin-right: 12px; flex: none; font-variant-numeric: tabular-nums; }
+.rx-step { display: flex; align-items: center; font-size: 17px; font-weight: 640; color: var(--ink); margin: 0 0 16px !important; }
+.rx-big-3 { font-size: 34px; }
+.rx-h { font-size: 22px; font-weight: 720; margin-bottom: 4px !important; }
+.rx-big { font-size: 44px; line-height: 1.04; font-weight: 790; letter-spacing: -0.015em; color: var(--green); font-variant-numeric: tabular-nums; margin: 0 0 8px; }
+.rx-lede { color: var(--ink-2); font-size: 17px; max-width: 60ch; }
+.rx-lede strong { color: var(--ink); }
+.rx-fine { font-size: 14px; color: var(--muted); margin-top: 16px; max-width: 75ch; }
+
+/* 1. The night band */
+.rx-power { background: var(--night); color: #E6ECEA; border-radius: 20px; position: relative; overflow: hidden; }
+.rx-house { position: absolute; right: 20px; top: 14px; width: 132px; height: auto; pointer-events: none; }
+.rx-power-in { padding: 32px 36px 30px; position: relative; z-index: 1; }
+.rx-power .rx-step { color: #B9C6C3; }
+.rx-power .rx-n { background: var(--sun); color: var(--ink); }
+.rx-power h1 { color: #fff; font-size: 42px; line-height: 1.06; font-weight: 790; letter-spacing: -0.015em; max-width: 19ch; margin: 0 0 28px; text-wrap: balance; }
+.rx-gauge { max-width: 620px; }
+.rx-gauge-bar { height: 14px; border-radius: 7px; background: #2A3B47; overflow: hidden; }
+.rx-gauge-bar i { display: block; height: 100%; border-radius: 7px; background: var(--sun); }
+.rx-gauge-labels { display: flex; justify-content: space-between; gap: 16px; margin-top: 10px; font-size: 15px; color: #B9C6C3; }
+.rx-gauge-labels span:last-child { text-align: right; }
+.rx-gauge-labels strong { color: #fff; font-variant-numeric: tabular-nums; }
+.rx-kept { margin-top: 20px; font-size: 15px; color: #B9C6C3; max-width: 70ch; }
+.rx-kept span { color: #fff; font-weight: 600; }
+.rx-specs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; margin: 28px 0 0; padding-top: 20px; border-top: 1px solid #2C404D; }
+.rx-specs dt { font-size: 14px; color: #93A3A8; }
+.rx-specs dd { margin: 0; }
+.rx-specs dd.wide { font-size: 34px; font-weight: 760; line-height: 1.15; color: #fff; font-variant-numeric: tabular-nums; }
+.rx-specs dd.wide small { font-size: 16px; font-weight: 600; margin-left: 5px; color: #B9C6C3; }
+.rx-specs .sun dd.wide { color: var(--sun); }
+.rx-specs dd.d { font-size: 13px; color: #93A3A8; }
+.rx-short { margin-top: 18px; background: #3A1D22; color: #F6C9CB; border-radius: 10px; padding: 12px 14px; font-size: 14px; }
+
+/* Price rail */
+.rx-price { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 24px; }
+.rx-price .k { font-size: 14px; color: var(--muted); }
+.rx-price .v { font-size: 36px; font-weight: 780; letter-spacing: -0.01em; line-height: 1.15; margin: 2px 0 6px; white-space: nowrap; font-variant-numeric: tabular-nums; font-variation-settings: 'wdth' 110; }
+.rx-price .v sup { font-size: .5em; }
+.rx-price .d { font-size: 13px; color: var(--muted); margin-bottom: 18px; }
+.rx-price .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.rx-price .rd-btn { font-size: 15px; padding: 12px 12px; }
+.rx-price .rd-btn.ghost-dark { color: var(--ink); border-color: var(--line-strong); }
+.rx-price .rd-btn.ghost-dark:hover { border-color: var(--ink); }
+.rx-price .foot { font-size: 12.5px; line-height: 1.45; color: var(--muted); margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+
+/* Ledger sections */
+.rx-sec { padding: 32px 0; border-top: 1px solid var(--line-strong); }
+.rx-power + .rx-price + .rx-sec, .rx-power + .rx-sec { border-top: 0; padding-top: 36px; }
+.rx-compare { margin-top: 22px; max-width: 720px; }
+.rx-compare .row { display: flex; justify-content: space-between; gap: 16px; font-size: 15px; margin-bottom: 6px; }
+.rx-compare .row strong { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rx-compare i { display: block; height: 12px; border-radius: 3px; margin-bottom: 14px; }
+.rx-compare i.was { background: #8A989C; }
+.rx-compare i.now { background: var(--green); }
+.rx-totals { display: flex; gap: 40px; margin: 10px 0 0; }
+.rx-totals dt { font-size: 14px; color: var(--muted); }
+.rx-totals dd { margin: 0; font-size: 22px; font-weight: 720; color: var(--green); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rx-offgrid { margin-top: 22px; padding: 16px 18px; background: #FDF5E4; border-radius: 12px; display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
+.rx-offgrid > div { flex: 1 1 300px; }
+.rx-offgrid p { font-size: 14px; color: var(--ink-2); margin-top: 2px; }
+.rx-offgrid .rd-btn { font-size: 15px; padding: 9px 14px; min-height: 44px; white-space: nowrap; }
+.rx-payback { margin-top: 4px; font-size: 16px; color: var(--ink-2); }
+.rx-payback strong { color: var(--ink); }
+.rx-packs { display: grid; gap: 0; margin-top: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); overflow: hidden; max-width: 720px; }
+.rx-pack { display: flex; justify-content: space-between; align-items: center; gap: 16px; width: 100%; text-align: left; background: none; border: 0; border-top: 1px solid var(--line); padding: 14px 18px; cursor: pointer; min-height: 60px; }
+.rx-pack:first-child { border-top: 0; }
+.rx-pack:hover { background: #F8FAF9; }
+.rx-pack .t strong { display: block; font-size: 16px; }
+.rx-pack .t span { display: block; font-size: 14px; color: var(--muted); }
+.rx-pack .p { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rx-pack[aria-checked="true"] { background: var(--tint); box-shadow: inset 4px 0 0 var(--ink); }
+.rx-pack[aria-checked="true"] .t strong::after { content: ' (shown above)'; font-weight: 500; color: var(--muted); }
+.rx .rd-tech { padding-bottom: 0; }
+.rx-bar { display: none; }
+
+@media (max-width: 1100px) { .rx { grid-template-columns: minmax(0, 1fr) 300px; column-gap: 28px; } .rx-power h1 { font-size: 36px; } }
+@media (max-width: 960px) {
+  .rx { grid-template-columns: 1fr; padding-bottom: 120px; }
+  .rx > .rx-price { grid-column: 1; grid-row: auto; position: static; margin-top: 16px; }
+  .rx-bar { display: flex !important; align-items: center; gap: 12px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)) !important; }
+  .rx-bar-price { flex: 1; min-width: 0; line-height: 1.2; }
+  .rx-bar-price span { display: block; font-size: 12px; color: var(--muted); }
+  .rx-bar-price strong { font-size: 18px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .rx-bar .rd-btn { font-size: 15px; padding: 11px 14px; min-height: 46px; white-space: nowrap; }
+}
+@media (max-width: 720px) {
+  .rx { padding-top: 12px; }
+  .rx-power { border-radius: 16px; margin: 0 -4px; }
+  .rx-house { width: 58px; right: 12px; top: 10px; }
+  .rx-power-in { padding: 22px 20px 22px; }
+  .rx-power h1 { font-size: 29px; margin-bottom: 20px; max-width: none; padding-right: 32px; }
+  .rx-gauge-labels { font-size: 14px; }
+  .rx-specs { gap: 12px; margin-top: 20px; padding-top: 16px; }
+  .rx-specs dd.wide { font-size: 26px; }
+  .rx-specs dd.wide small { font-size: 13px; margin-left: 3px; }
+  .rx-specs dd.d { display: none; }
+  .rx-price { padding: 18px; }
+  .rx-price > .rd-btn.primary { display: none; }
+  .rx-price .row2 { margin-top: 0; }
+  .rx-price .v { font-size: 30px; }
+  .rx-price .d { margin-bottom: 14px; }
+  .rx-sec { padding: 26px 0; }
+  .rx-big { font-size: 31px; }
+  .rx-big-3 { font-size: 26px; }
+  .rx-lede { font-size: 16px; }
+  .rx-totals { gap: 24px; }
+  .rx-totals dd { font-size: 19px; }
+  .rx-compare .row { font-size: 14px; }
+  .rx-offgrid .rd-btn { width: 100%; }
+}
+
+/* ===== Input form, 2026-12 refinement (GuidedCalculator.jsx) ===== */
+.rd-cell-k { display: none; }
+.rd-steps-sm { display: none; }
+.rd-flow h1 { text-wrap: balance; }
+@media (max-width: 960px) {
+  .rd-mobilebar:not(.rx-bar) { display: flex; align-items: center; gap: 14px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); }
+  .rd-mobilebar:not(.rx-bar) .stats { flex: 1; min-width: 0; flex-direction: column; justify-content: center; gap: 0; margin: 0; font-size: 13px; line-height: 1.35; }
+  .rd-mobilebar:not(.rx-bar) .stats span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rd-mobilebar:not(.rx-bar) .rd-btn { width: auto; flex: none; font-size: 16px; padding: 12px 18px; min-height: 48px; }
+  .rd-flow { padding-bottom: 120px; }
+  html { scroll-padding-bottom: 110px; }
+}
+@media (max-width: 720px) {
+  .rd-steps-sm { display: flex; flex-direction: column; line-height: 1.2; font-size: 12px; color: var(--muted); margin-right: auto; padding-left: 4px; }
+  .rd-steps-sm strong { font-size: 14px; color: var(--ink); font-weight: 640; }
+  .rd-flow h1 { font-size: 28px !important; }
+  /* Appliance rows: name and keep-on switch, then watts / how many / hours with visible labels */
+  .rd-row { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) 36px; grid-template-areas: "name name keep keep" "watts qty hours remove"; padding: 12px 12px 12px 14px; gap: 8px 10px; margin-bottom: 8px; align-items: end; }
+  .rd-row .name { align-self: center; font-size: 16px; line-height: 1.3; }
+  .rd-row .keep { justify-self: end; align-self: center; }
+  .rd-row .keep .rd-switch { font-size: 14px; gap: 8px; flex-direction: row-reverse; }
+  .rd-row .qty, .rd-row .hrs { justify-self: stretch; }
+  .rd-row .rm { align-self: end; }
+  .rd-cell-k { display: block; font-size: 12px; color: var(--muted); margin-bottom: 3px; white-space: nowrap; }
+  .rd-row .rd-num { width: 100%; }
+  .rd-row .rd-num input { width: 100%; min-height: 44px; font-size: 16px; padding: 8px 10px; }
+  .rd-row .rd-num > span:last-child { display: none; }
+  .rd-row .rd-stepper button { width: 38px; height: 42px; }
+  .rd-row .rd-stepper output { min-width: 26px; }
+  .rd-row .rm .rd-remove { height: 44px; }
+}
+@media (max-width: 960px) {
+  .rd-mobilebar:not(.rx-bar) .stats span:nth-child(3) { display: none; }
+}
+@media (max-width: 720px) {
+  .rd .rd-sunrow.rd-sunrow { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important; gap: 10px 16px !important; margin-top: 14px !important; }
+  .rd .rd-sunrow .wide { font-size: 22px !important; }
+  .rd .rd-sunbars { height: 40px; gap: 4px; }
+}
+.rx .nb { white-space: nowrap; }
+@media (max-width: 720px) {
+  .rx-gauge-labels { flex-direction: column; gap: 2px; }
+  .rx-gauge-labels span:last-child { text-align: left; }
+}

@@ -3,9 +3,12 @@ import { ComposedChart, Area, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend
 import { Download } from 'lucide-react';
 import { calculateSystemSize, calculateFinancials, DEFAULT_CONSTANTS, formatMoney, phaseFootnote } from '../utils/logic';
 
-// Results, answer first: what to buy and what it costs, then one picture of a day
-// with the system, the diesel comparison, other package sizes, and the engineering
-// detail folded away for whoever wants it. Styles: src/redesign.css (.rd).
+// Results in the client's order of importance: 1 the power stays on, 2 the electricity
+// bill, 3 against a diesel generator; then other sizes, a day with the system and the
+// engineering detail. Styles: src/redesign.css (.rx).
+
+// Keep "3-bedroom" and "4-hour" together when the headline wraps
+const keepHyphens = (t) => String(t).split(/(\S+-\S+)/).map((part, i) => (i % 2 ? <span key={i} className="nb">{part}</span> : part));
 
 const hh = (s) => String(parseInt(s, 10)).padStart(2, '0') + ':00';
 
@@ -103,188 +106,201 @@ const PremiumResults = ({ systemSize, financials, hourlyData, hourlyNote, hourly
     const monthly = financials.monthlySavingsYear1 ?? Math.round((analysis.annualBillSavings || 0) / 12);
     const fiveYearSaving = (analysis.tco5YearDiesel || 0) - (analysis.tco5YearSolar || 0);
 
+    // Display-only helpers (no new maths: the same figures the technical table shows)
+    const outageNeedKwh = (systemSize.backupEnergyWh || 0) / 1000;
+    const usableKwh = batteryKwh * c.DEPTH_OF_DISCHARGE * c.INVERTER_EFFICIENCY;
+    const gaugePct = usableKwh > 0 ? Math.max(3, Math.min(100, (outageNeedKwh / usableKwh) * 100)) : 0;
+    const keptOn = (Array.isArray(systemSize.loads) ? systemSize.loads : []).filter(l => l.backup && l.quantity > 0);
+    const keptOnText = keptOn.map(l => (l.quantity > 1 ? `${l.name} (${l.quantity})` : l.name)).join(', ');
+    const validUntil = quote ? new Date(quote.validUntil).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) : null;
+    const perKwh = (v) => (currency === 'USD' ? `$${v.toFixed(3)}` : `${v.toFixed(2)} birr`);
+
     return (
-        <div id={reportId} className="rd-wrap rd-results">
-            {/* Answer */}
-            <section className="rd-card rd-answer" aria-labelledby="rd-answer-title">
-                <div className="rd-eyebrow">Your recommended system</div>
-                <h1 id="rd-answer-title" className="wide">
-                    {systemSize.offGrid
-                        ? `Runs your ${building} on its own power, day and night.`
-                        : shortfallKwh > 0
-                            ? `Covers most of your ${outageHours}-hour outages.`
-                            : `Keeps your ${building} running through ${outageHours}-hour outages.`}
-                </h1>
-                <div className="rd-specs">
-                    <div className="rd-spec">
-                        <div className="k">Battery</div>
-                        <div className="v wide">{batteryKwh}<small>kWh</small></div>
-                        <div className="d">{units.batteries > 1 ? `${units.batteries} × ${+(batteryKwh / units.batteries).toFixed(1)} kWh packs` : 'Lithium (LiFePO4)'}{minBatteriesApplied ? `, the minimum for three phase` : ''}</div>
-                    </div>
-                    <div className="rd-spec">
-                        <div className="k">Inverter</div>
-                        <div className="v wide">{inverterKw}<small>kW</small></div>
-                        <div className="d">{is3Phase ? 'Three phase' : phaseAssumed ? 'Single phase (assumed)' : 'Single phase, handles start-up surges'}</div>
-                    </div>
-                    {isBatteryOnly ? (
-                        <div className="rd-spec">
-                            <div className="k">Recharge from grid</div>
-                            <div className="v wide">{rechargeHours.toFixed(1)}<small>h</small></div>
-                            <div className="d">No solar panels</div>
+        <div id={reportId} className="rd-wrap rx">
+            {/* 1. Power stays on: the reason people buy */}
+            <section className="rx-power" aria-labelledby="rd-answer-title">
+                <svg className="rx-house" viewBox="0 0 120 100" aria-hidden="true">
+                    <defs><radialGradient id="rx-glow"><stop offset="0" stopColor="#F2B33D" stopOpacity=".45" /><stop offset="1" stopColor="#F2B33D" stopOpacity="0" /></radialGradient></defs>
+                    <circle cx="60" cy="64" r="46" fill="url(#rx-glow)" />
+                    <path d="M14 50 60 14l46 36v44H14z" fill="#24343F" />
+                    <path d="M8 52 60 10l52 42" fill="none" stroke="#3B4E5B" strokeWidth="5" strokeLinejoin="round" />
+                    <rect x="34" y="52" width="22" height="20" rx="1.5" fill="#F2B33D" />
+                    <rect x="64" y="52" width="22" height="20" rx="1.5" fill="#F2B33D" />
+                    <path d="M45 52v20M75 52v20" stroke="#24343F" strokeWidth="2.5" />
+                </svg>
+                <div className="rx-power-in">
+                    <p className="rx-step"><span className="rx-n" aria-hidden="true">1</span>{systemSize.offGrid ? 'Day and night, no grid needed' : 'When the grid goes off'}</p>
+                    <h1 id="rd-answer-title" className="wide" data-fact="answer">
+                        {keepHyphens(systemSize.offGrid
+                            ? `Runs your ${building} on its own power, day and night.`
+                            : shortfallKwh > 0
+                                ? `Covers most of your ${outageHours}-hour outages.`
+                                : `Keeps your ${building} running through ${outageHours}-hour outages.`)}
+                    </h1>
+
+                    <div className="rx-gauge" role="img" aria-label={`${systemSize.offGrid ? 'Used overnight' : `Used in one ${outageHours}-hour outage`}: ${outageNeedKwh.toFixed(1)} kWh. The battery can give ${usableKwh.toFixed(1)} kWh.`}>
+                        <div className="rx-gauge-bar"><i style={{ width: `${gaugePct}%` }} /></div>
+                        <div className="rx-gauge-labels">
+                            <span><strong data-fact="need">{outageNeedKwh.toFixed(1)} kWh</strong> {systemSize.offGrid ? 'used overnight' : `used in one ${outageHours}-hour outage`}</span>
+                            <span><strong data-fact="usable">{usableKwh.toFixed(1)} kWh</strong> the battery can give</span>
                         </div>
-                    ) : (
-                        <div className="rd-spec sun">
-                            <div className="k">Solar</div>
-                            <div className="v wide">{pvKw}<small>kWp</small></div>
-                            <div className="d">{units.panels} × {c.SPEC_PV_WATTAGE} W panels, about {Math.round(units.panels * 2.5)} m²</div>
+                    </div>
+                    {keptOnText && <p className="rx-kept"><span>Kept on:</span> {keptOnText}</p>}
+
+                    <dl className="rx-specs">
+                        <div>
+                            <dt>Battery</dt>
+                            <dd className="wide" data-fact="spec.battery">{batteryKwh}<small>kWh</small></dd>
+                            <dd className="d" data-fact="spec.battery.d">{units.batteries > 1 ? `${units.batteries} × ${+(batteryKwh / units.batteries).toFixed(1)} kWh packs` : 'Lithium (LiFePO4)'}{minBatteriesApplied ? `, the minimum for three phase` : ''}</dd>
                         </div>
+                        <div>
+                            <dt>Inverter</dt>
+                            <dd className="wide" data-fact="spec.inverter">{inverterKw}<small>kW</small></dd>
+                            <dd className="d" data-fact="spec.inverter.d">{is3Phase ? 'Three phase' : phaseAssumed ? 'Single phase (assumed)' : 'Single phase, handles start-up surges'}</dd>
+                        </div>
+                        {isBatteryOnly ? (
+                            <div>
+                                <dt>Recharge from grid</dt>
+                                <dd className="wide" data-fact="spec.third">{rechargeHours.toFixed(1)}<small>h</small></dd>
+                                <dd className="d" data-fact="spec.third.d">No solar panels</dd>
+                            </div>
+                        ) : (
+                            <div className="sun">
+                                <dt>Solar</dt>
+                                <dd className="wide" data-fact="spec.third">{pvKw}<small>kWp</small></dd>
+                                <dd className="d" data-fact="spec.third.d">{units.panels} × {c.SPEC_PV_WATTAGE} W panels, about {Math.round(units.panels * 2.5)} m²</dd>
+                            </div>
+                        )}
+                    </dl>
+                    {shortfallKwh > 0 && (
+                        <p className="rx-short" data-fact="shortfall">About {shortfallKwh.toFixed(1)} kWh is not covered in the outage shown in the day chart. Choose a longer package, or switch more appliances to &ldquo;can wait&rdquo;.</p>
                     )}
                 </div>
-                {shortfallKwh > 0 && (
-                    <p className="rd-note bad" style={{ marginTop: 20 }}>About {shortfallKwh.toFixed(1)} kWh is not covered in the outage shown below. Choose a longer package, or switch more appliances to &ldquo;can wait&rdquo;.</p>
-                )}
             </section>
 
-            {/* Price and next steps */}
-            <aside className="rd-price" aria-labelledby="rd-price-title">
+            {/* Price and next steps: sticky rail on desktop, compact block on phone */}
+            <aside className="rx-price" aria-labelledby="rd-price-title">
                 <div className="k" id="rd-price-title">Installed price</div>
-                <div className="v">{money(capexSolar)}{phaseNote ? <sup style={{ fontSize: '0.5em' }}>*</sup> : null}</div>
-                <div className="d">
+                <div className="v" data-fact="price">{money(capexSolar)}{phaseNote ? <sup>*</sup> : null}</div>
+                <p className="d">
                     Includes installation and commissioning.
-                    {quote && <> Quote {quote.number}, valid until {new Date(quote.validUntil).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}.</>}
-                    {phaseNote && <span style={{ display: 'block', marginTop: 8 }}>* {phaseNote}</span>}
-                </div>
+                    {quote && <> Quote <span data-fact="quoteNo">{quote.number}</span>, valid until <span data-fact="validUntil">{validUntil}</span>.</>}
+                </p>
                 <button className="rd-btn primary block" onClick={() => onOpenAdvisory && onOpenAdvisory('report')}><Download size={18} /> Get the PDF proposal</button>
                 <div className="row2">
                     <button className="rd-btn ghost-dark" onClick={onFinance}>Pay monthly</button>
                     <button className="rd-btn ghost-dark" onClick={() => onOpenAdvisory && onOpenAdvisory('consultation')}>Book a site visit</button>
                 </div>
+                {phaseNote && <p className="foot" data-fact="phaseNote">* {phaseNote}</p>}
             </aside>
 
-            {/* Electricity bill: the second reason to buy, after keeping the power on */}
+            {/* 2. Electricity bill */}
             {bill && (
-                <section className="rd-card full rd-bill" aria-labelledby="rd-bill-title" style={{ marginTop: 0 }}>
-                    <div className="rd-bill-head">
-                        <div>
-                            <h2 id="rd-bill-title" className="wide">Your electricity bill</h2>
-                            <div className="rd-bill-big wide">{bill.year1 > 0 ? <>Save {money(bill.year1)} a year</> : 'No saving on the bill'}</div>
-                            <p className="muted" style={{ marginTop: 4 }}>
-                                {bill.offGrid || bill.cutPercent >= 100
-                                    ? <>About {money(bill.monthly1)} a month: <strong style={{ color: 'var(--ink)' }}>no electricity bill</strong>{bill.offGrid ? ', and no grid connection needed' : ' for what you use today'}.</>
-                                    : <>About {money(bill.monthly1)} a month. The sun covers <strong style={{ color: 'var(--ink)' }}>{bill.cutPercent}%</strong> of the electricity you buy today.</>}
-                            </p>
-                        </div>
-                        <dl className="rd-bill-totals">
-                            <div><dt>First year</dt><dd>{money(bill.year1)}</dd></div>
-                            <div><dt>Over 5 years</dt><dd>{money(bill.total5)}</dd></div>
-                            <div><dt>Over 10 years</dt><dd>{money(bill.total10)}</dd></div>
-                        </dl>
+                <section className="rx-sec rx-bill" aria-labelledby="rd-bill-title">
+                    <h2 id="rd-bill-title" className="rx-step"><span className="rx-n" aria-hidden="true">2</span>Your electricity bill</h2>
+                    <p className="rx-big wide" data-fact="bill.year1">{bill.year1 > 0 ? <>Save {money(bill.year1)} a year</> : 'No saving on the bill'}</p>
+                    <p className="rx-lede" data-fact="bill.line">
+                        {bill.offGrid || bill.cutPercent >= 100
+                            ? <>About {money(bill.monthly1)} a month: <strong>no electricity bill</strong>{bill.offGrid ? ', and no grid connection needed' : ' for what you use today'}.</>
+                            : <>About {money(bill.monthly1)} a month. The sun covers <strong>{bill.cutPercent}%</strong> of the electricity you buy today.</>}
+                    </p>
+                    <div className="rx-compare" aria-hidden="true">
+                        <div className="row"><span>Your bill today</span><strong data-fact="bill.today">{money(bill.billTodayYearly)} a year</strong></div>
+                        <i style={{ width: '100%' }} className="was" />
+                        <div className="row"><span>With this system</span><strong data-fact="bill.with">{money(bill.billWithYearly)} a year</strong></div>
+                        <i style={{ width: `${bill.billTodayYearly > 0 ? Math.max(1, (bill.billWithYearly / bill.billTodayYearly) * 100) : 1}%` }} className="now" />
                     </div>
-                    <div className="rd-bill-bars" aria-hidden="true">
-                        <div><span>Your bill today</span><strong>{money(bill.billTodayYearly)} a year</strong></div>
-                        <i style={{ width: '100%', background: '#5B6B70' }} />
-                        <div><span>With this system</span><strong>{money(bill.billWithYearly)} a year</strong></div>
-                        <i style={{ width: `${bill.billTodayYearly > 0 ? Math.max(1, (bill.billWithYearly / bill.billTodayYearly) * 100) : 1}%`, background: 'var(--green)' }} />
-                    </div>
-                    <p className="muted small" style={{ marginTop: 14 }}>
+                    <dl className="rx-totals">
+                        <div><dt>Saved over 5 years</dt><dd data-fact="bill.total5">{money(bill.total5)}</dd></div>
+                        <div><dt>Saved over 10 years</dt><dd data-fact="bill.total10">{money(bill.total10)}</dd></div>
+                    </dl>
+                    <p className="rx-fine" data-fact="bill.basis">
                         Totals include electricity prices rising {bill.priceRisePercent}% a year.{' '}
                         {bill.source === 'bill'
-                            ? <>Based on your bill of {money(bill.monthlyBill)} a month, raised to {money(bill.adjustedMonthlyBill)} for about {bill.avgOutageHours} hours of blackout a day: {currency === 'USD' ? `$${bill.pricePerKwh.toFixed(3)}` : `${bill.pricePerKwh.toFixed(2)} birr`} per kWh.</>
-                            : <>Price: {currency === 'USD' ? `$${bill.pricePerKwh.toFixed(3)}` : `${bill.pricePerKwh.toFixed(2)} birr`} per kWh{bill.priceSource ? `, ${bill.priceSource}` : ''}.</>}
+                            ? <>Based on your bill of {money(bill.monthlyBill)} a month, raised to {money(bill.adjustedMonthlyBill)} for about {bill.avgOutageHours} hours of blackout a day: {perKwh(bill.pricePerKwh)} per kWh.</>
+                            : <>Price: {perKwh(bill.pricePerKwh)} per kWh{bill.priceSource ? `, ${bill.priceSource}` : ''}.</>}
                     </p>
                     {bill.source === 'bill' && bill.check !== 'ok' && (
-                        <p className={`rd-note warn`} style={{ marginTop: 10 }}>
+                        <p className="rd-note warn" data-fact="bill.warn" style={{ marginTop: 12 }}>
                             {bill.check === 'high'
                                 ? <>That price is more than double the {bill.typicalSource}: ${Number(bill.typicalPrice).toFixed(3)}. Check that every appliance is listed; a fixed monthly charge can also raise it.</>
                                 : <>That price is less than half the {bill.typicalSource}: ${Number(bill.typicalPrice).toFixed(3)}. Check the appliance hours, or that the bill is for one month.</>}
                         </p>
                     )}
                     {offGridPack && !offGridPack.current && (
-                        <div className="rd-offgrid">
+                        <div className="rx-offgrid">
                             <div>
                                 <strong>Want no electricity bill at all?</strong>
                                 {offGridPack.fin.capexSolar <= capexSolar
-                                    ? <p className="muted small">This system is already big enough to run off grid: every appliance, day and night, saving {money(offGridPack.fin.billSaving?.year1 || 0)} a year.</p>
-                                    : <p className="muted small">Go off grid: {offGridPack.size.recommended.batteryKwh} kWh battery and {offGridPack.size.recommended.pvKw} kWp solar run every appliance, day and night. {money(offGridPack.fin.capexSolar)} ({money(offGridPack.fin.capexSolar - capexSolar)} more), saving {money(offGridPack.fin.billSaving?.year1 || 0)} a year.</p>}
+                                    ? <p data-fact="offgrid">This system is already big enough to run off grid: every appliance, day and night, saving {money(offGridPack.fin.billSaving?.year1 || 0)} a year.</p>
+                                    : <p data-fact="offgrid">Go off grid: {offGridPack.size.recommended.batteryKwh} kWh battery and {offGridPack.size.recommended.pvKw} kWp solar run every appliance, day and night. {money(offGridPack.fin.capexSolar)} ({money(offGridPack.fin.capexSolar - capexSolar)} more), saving {money(offGridPack.fin.billSaving?.year1 || 0)} a year.</p>}
                             </div>
-                            <button className="rd-btn ghost" style={{ fontSize: 15, padding: '9px 14px', minHeight: 42, whiteSpace: 'nowrap' }} onClick={() => onSelectPackage && onSelectPackage(null, { offGrid: true })}>See the off-grid system</button>
+                            <button className="rd-btn ghost" onClick={() => onSelectPackage && onSelectPackage(null, { offGrid: true })}>See the off-grid system</button>
                         </div>
                     )}
                 </section>
             )}
 
-            {/* Diesel comparison */}
-            <section className="rd-card" aria-labelledby="rd-diesel-title" style={{ marginTop: 0 }}>
-                <h2 id="rd-diesel-title" className="wide">Against a diesel generator</h2>
-                <p className="lede">Same outages, same appliances, over 5 years.</p>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 14, marginBottom: 6 }}><span>Generator: purchase, fuel, servicing</span><strong>{money(analysis.tco5YearDiesel)}</strong></div>
-                <div className="rd-bar" style={{ background: '#5B6B70', width: `${((analysis.tco5YearDiesel || 0) / dieselMax) * 100}%`, marginBottom: 14 }} />
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 14, marginBottom: 6 }}><span>This system: price and upkeep</span><strong>{money(analysis.tco5YearSolar)}</strong></div>
-                <div className="rd-bar" style={{ background: 'var(--green)', width: `${Math.max(2, ((analysis.tco5YearSolar || 0) / dieselMax) * 100)}%` }} />
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 20, marginTop: 24, paddingTop: 20, borderTop: '1px solid var(--line)' }}>
-                    <div>
-                        <div className="rd-saving wide">{money(monthly)}</div>
-                        <div className="muted small">saved each month</div>
-                    </div>
-                    <div>
-                        <div className="wide" style={{ fontSize: 19, fontWeight: 720, lineHeight: 1.25 }}>
-                            {financials.roiYears === 0 ? 'Lower upfront cost than a generator' : `Pays back in ${financials.roiYears} ${financials.roiYears === 1 ? 'year' : 'years'}`}
-                        </div>
-                        <div className="muted small">{financials.roiYears === 0 ? 'so it saves from day one' : `then saves ${money(fiveYearSaving)} by year 5`}</div>
-                    </div>
+            {/* 3. Against a diesel generator */}
+            <section className="rx-sec rx-diesel" aria-labelledby="rd-diesel-title">
+                <h2 id="rd-diesel-title" className="rx-step"><span className="rx-n" aria-hidden="true">{bill ? 3 : 2}</span>Against a diesel generator</h2>
+                <p className="rx-big rx-big-3 wide" data-fact="diesel.monthly">{money(monthly)} a month</p>
+                <p className="rx-lede">less than running a generator through the same outages, for the same appliances.</p>
+                <div className="rx-compare">
+                    <div className="row"><span>Generator over 5 years: purchase, fuel, servicing</span><strong data-fact="diesel.gen">{money(analysis.tco5YearDiesel)}</strong></div>
+                    <i className="was" style={{ width: `${((analysis.tco5YearDiesel || 0) / dieselMax) * 100}%` }} />
+                    <div className="row"><span>This system over 5 years: price and upkeep</span><strong data-fact="diesel.sys">{money(analysis.tco5YearSolar)}</strong></div>
+                    <i className="now" style={{ width: `${Math.max(2, ((analysis.tco5YearSolar || 0) / dieselMax) * 100)}%` }} />
                 </div>
+                <p className="rx-payback" data-fact="diesel.payback">
+                    <strong>{financials.roiYears === 0 ? 'Lower upfront cost than a generator,' : `Pays back in ${financials.roiYears} ${financials.roiYears === 1 ? 'year' : 'years'},`}</strong>{' '}
+                    {financials.roiYears === 0 ? 'so it saves from day one.' : `then saves ${money(fiveYearSaving)} by year 5.`}
+                </p>
             </section>
 
-            {/* Packages */}
+            {/* Other sizes */}
             {packages.length > 1 && (
-                <section className="rd-card" aria-labelledby="rd-pack-title" style={{ marginTop: 0 }}>
-                    <h2 id="rd-pack-title" className="wide">Need more or less backup?</h2>
-                    <p className="lede">Switch package. Everything above updates.</p>
-                    <div role="radiogroup" aria-labelledby="rd-pack-title" style={{ display: 'grid', gap: 10 }}>
-                        {offGridPack && (
-                            <button role="radio" aria-checked={offGridPack.current} className="rd-option"
-                                onClick={() => !offGridPack.current && onSelectPackage && onSelectPackage(null, { offGrid: true })}
-                                style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, order: 9 }}>
-                                <span style={{ margin: 0, color: 'inherit' }}>
-                                    <strong>Off grid</strong>
-                                    <span>Every appliance, day and night. No electricity bill. {offGridPack.size.recommended.batteryKwh} kWh battery, {offGridPack.size.recommended.pvKw} kWp solar</span>
-                                </span>
-                                <strong style={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{money(offGridPack.fin.capexSolar)}</strong>
-                            </button>
-                        )}
+                <section className="rx-sec" aria-labelledby="rd-pack-title">
+                    <h2 id="rd-pack-title" className="rx-h">Need more or less backup?</h2>
+                    <p className="rx-lede">Pick another size. Everything above updates.</p>
+                    <div role="radiogroup" aria-labelledby="rd-pack-title" className="rx-packs">
                         {packages.map(p => (
-                            <button key={p.hours} role="radio" aria-checked={p.current} className="rd-option"
-                                onClick={() => !p.current && onSelectPackage && onSelectPackage(p.hours)}
-                                style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-                                <span style={{ margin: 0, color: 'inherit' }}>
-                                    <strong>{p.name}</strong>
-                                    <span>{p.hours}-hour backup, {p.batteryKwh} kWh battery</span>
-                                </span>
-                                <strong style={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{money(p.capex)}</strong>
+                            <button key={p.hours} role="radio" aria-checked={p.current} className="rx-pack" data-fact="package"
+                                onClick={() => !p.current && onSelectPackage && onSelectPackage(p.hours)}>
+                                <span className="t"><strong>{p.name}</strong><span>{p.hours}-hour backup, {p.batteryKwh} kWh battery</span></span>
+                                <strong className="p">{money(p.capex)}</strong>
                             </button>
                         ))}
+                        {offGridPack && (
+                            <button role="radio" aria-checked={offGridPack.current} className="rx-pack" data-fact="package"
+                                onClick={() => !offGridPack.current && onSelectPackage && onSelectPackage(null, { offGrid: true })}>
+                                <span className="t"><strong>Off grid</strong><span>Every appliance, day and night. No electricity bill. {offGridPack.size.recommended.batteryKwh} kWh battery, {offGridPack.size.recommended.pvKw} kWp solar</span></span>
+                                <strong className="p">{money(offGridPack.fin.capexSolar)}</strong>
+                            </button>
+                        )}
                     </div>
+                    {packages.some(p => !p.current && p.capex === capexSolar) && (
+                        <p className="rx-fine" style={{ marginTop: 10 }}>Where the price is the same, the same equipment already covers that size.</p>
+                    )}
                 </section>
             )}
 
             {/* A day with this system */}
             {strip.length === 24 && (
-                <section className="rd-card full" aria-labelledby="rd-day-title" style={{ marginTop: 0 }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 16, flexWrap: 'wrap', marginBottom: 20 }}>
-                        <h2 id="rd-day-title" className="wide" style={{ marginBottom: 0 }}>A day with this system</h2>
-                        <div className="rd-legend">
-                            {has('sun') && <span><i style={{ background: 'var(--sun)' }} />Sun powers the building</span>}
-                            {has('batt') && <span><i style={{ background: '#5B6B70' }} />Battery</span>}
-                            {has('grid') && <span><i style={{ background: '#DCE3E1' }} />Grid</span>}
-                            {has('out') && <span><i style={{ background: 'var(--night)' }} />Outage: battery takes over</span>}
-                            {has('gap') && <span><i style={{ background: 'var(--red)' }} />Outage: not covered</span>}
-                        </div>
+                <section className="rx-sec" aria-labelledby="rd-day-title">
+                    <h2 id="rd-day-title" className="rx-h">A day with this system</h2>
+                    <div className="rd-legend" style={{ margin: '8px 0 16px' }}>
+                        {has('sun') && <span><i style={{ background: 'var(--sun)' }} />Sun powers the building</span>}
+                        {has('batt') && <span><i style={{ background: '#5B6B70' }} />Battery</span>}
+                        {has('grid') && <span><i style={{ background: '#DCE3E1' }} />Grid</span>}
+                        {has('out') && <span><i style={{ background: 'var(--night)' }} />Outage: battery takes over</span>}
+                        {has('gap') && <span><i style={{ background: 'var(--red)' }} />Outage: not covered</span>}
                     </div>
                     <div className="rd-strip" role="img" aria-label={`Hour by hour: ${strip.map(s => `${hh(s.h.hour)} ${label(s.kind)}`).join('; ')}`}>
                         {strip.map((s, i) => <div key={i} className={s.kind} style={{ height: `${s.pct}%`, ...(s.kind === 'batt' ? { background: '#5B6B70' } : {}) }} title={stripTitle(s)} />)}
                     </div>
                     <div className="rd-hours" aria-hidden="true">{strip.map((s, i) => <span key={i}>{i % 3 === 0 ? String(i).padStart(2, '0') : ''}</span>)}</div>
-                    <p style={{ marginTop: 16, fontSize: 15, maxWidth: '70ch' }}>
+                    <p style={{ marginTop: 16, fontSize: 15, maxWidth: '70ch' }} data-fact="day">
                         {outageRanges.length > 0 && (
                             <>From <strong>{hh(outageRanges[0][0])} to {hh(String((parseInt(outageRanges[0][1], 10) + 1) % 24))}</strong> the battery supplies about <strong>{outageKwh.toFixed(1)} kWh</strong>
                                 {lastOut ? <> and still has <strong>{lastOut.batteryState}%</strong> left</> : null}. </>
@@ -299,7 +315,7 @@ const PremiumResults = ({ systemSize, financials, hourlyData, hourlyNote, hourly
             )}
 
             {/* Engineering detail */}
-            <section className="rd-card full rd-tech" style={{ marginTop: 0 }}>
+            <section className="rx-sec rd-tech">
                 <details>
                     <summary>Technical details for engineers</summary>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 28, marginTop: 20 }}>
@@ -375,8 +391,9 @@ const PremiumResults = ({ systemSize, financials, hourlyData, hourlyNote, hourly
                 </details>
             </section>
 
-            <div className="rd-mobilebar">
-                <button className="rd-btn primary block" onClick={() => onOpenAdvisory && onOpenAdvisory('report')}><Download size={18} /> Get the PDF proposal</button>
+            <div className="rd-mobilebar rx-bar">
+                <div className="rx-bar-price"><span>Installed price</span><strong>{money(capexSolar)}{phaseNote ? '*' : ''}</strong></div>
+                <button className="rd-btn primary" onClick={() => onOpenAdvisory && onOpenAdvisory('report')}><Download size={18} /> Get the PDF proposal</button>
             </div>
         </div>
     );
