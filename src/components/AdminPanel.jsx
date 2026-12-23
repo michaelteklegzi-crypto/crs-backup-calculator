@@ -161,8 +161,8 @@ const AdminPanel = ({ constants, onUpdate, isOpen, onClose, applianceCatalog, fe
             aria-label="Report contents"
             style={{ width: 'auto', padding: '0.6rem 0.8rem', cursor: 'pointer' }}
         >
-            <option value="full" style={{ background: '#0f172a' }}>Technical + financial report</option>
-            <option value="technical" style={{ background: '#0f172a' }}>Technical report only</option>
+            <option value="full" style={{ background: '#FFFFFF' }}>Technical + financial report</option>
+            <option value="technical" style={{ background: '#FFFFFF' }}>Technical report only</option>
         </select>
     );
 
@@ -571,8 +571,12 @@ https://crs-worldwide.com
         if (ok !== false) onClose();
     };
 
+    // Sentence case, keeping units and acronyms: PEAK_SUN_HOURS -> "Peak sun hours", PV_LOSS_SOILING -> "PV loss soiling"
+    const KEEP = { pv: 'PV', kwh: 'kWh', kw: 'kW', kwp: 'kWp', usd: 'USD', etb: 'ETB', eol: 'EOL', dod: 'DoD', irr: 'IRR', psh: 'PSH', soc: 'SoC', tmax: 'Tmax', ac: 'AC', dc: 'DC', vat: 'VAT', cbe: 'CBE', intl: 'international', '3ph': '3-phase', '1ph': '1-phase' };
     const formatLabel = (key) => {
-        return key.replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, l => l.toUpperCase());
+        const words = key.replace(/_/g, ' ').toLowerCase().split(' ').map(w => KEEP[w] || w);
+        const text = words.join(' ');
+        return text.charAt(0).toUpperCase() + text.slice(1);
     };
 
     const formatCurrency = (val, currency = 'ETB') => {
@@ -588,41 +592,41 @@ https://crs-worldwide.com
     if (!isOpen) return null;
 
     return (
-        <div style={{
+        <div className="adm" style={{
             position: 'fixed',  top: 0, left: 0, right: 0, bottom: 0,
-            backgroundColor: 'rgba(0,0,0,0.85)', backdropFilter: 'blur(8px)',
+            backgroundColor: 'rgba(15,26,34,0.62)', backdropFilter: 'blur(8px)',
             display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 9999
         }}>
-            <div className="card admin-card" style={{ width: '1000px', maxWidth: '100%', height: '90vh', display: 'flex', flexDirection: 'column', background: '#0f172a', border: '1px solid rgba(255,255,255,0.1)', padding: 0 }}>
+            <div className="card admin-card" style={{ width: '1000px', maxWidth: '100%', height: '90vh', display: 'flex', flexDirection: 'column', background: '#F4F6F5', border: '1px solid #DCE3E1', padding: 0 }}>
 
                 {/* Header */}
-                <div style={{ padding: '1.5rem', borderBottom: '1px solid rgba(255,255,255,0.1)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <h2 style={{ fontSize: '1.25rem', fontWeight: 600, color: 'white', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                <div style={{ padding: '1.5rem', borderBottom: '1px solid #DCE3E1', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <h2 style={{ fontSize: '1.25rem', fontWeight: 600, color: '#14212B', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
                         <Settings size={20} /> Admin Dashboard
                     </h2>
                     <div className="admin-header-actions" style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
                         {currentUser && (
-                            <span className="hide-mobile" style={{ color: '#94a3b8', fontSize: '0.85rem' }}>{currentUser.name} ({userRole})</span>
+                            <span className="hide-mobile" style={{ color: '#5B6B70', fontSize: '0.85rem' }}>{currentUser.name} ({userRole})</span>
                         )}
                         {onSignOut && (
                             <button onClick={onSignOut} className="btn-secondary" style={{ padding: '0.4rem 0.9rem', fontSize: '0.85rem' }}>
                                 Sign out
                             </button>
                         )}
-                        <button onClick={onClose} className="btn-icon-only" style={{ color: '#94a3b8' }}>
+                        <button onClick={onClose} className="btn-icon-only" style={{ color: '#5B6B70' }}>
                             <X size={24} />
                         </button>
                     </div>
                 </div>
 
                 {/* Tabs */}
-                <div className="admin-tabs" style={{ display: 'flex', borderBottom: '1px solid rgba(255,255,255,0.1)', flexWrap: 'wrap' }}>
+                <div className="admin-tabs" style={{ display: 'flex', borderBottom: '1px solid #DCE3E1', flexWrap: 'wrap' }}>
                     <button
                         onClick={() => setActiveTab('field_audits')}
                         style={{
                             padding: '1rem 1.5rem', background: 'transparent',
                             borderBottom: activeTab === 'field_audits' ? '2px solid var(--color-primary)' : '2px solid transparent',
-                            color: activeTab === 'field_audits' ? 'white' : '#94a3b8',
+                            color: activeTab === 'field_audits' ? '#14212B' : '#5B6B70',
                             fontWeight: activeTab === 'field_audits' ? 600 : 400,
                             cursor: 'pointer',
                             display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem'
@@ -638,7 +642,7 @@ https://crs-worldwide.com
                                     flex: 1,
                                     padding: '1rem 1.5rem', background: 'transparent',
                                     borderBottom: activeTab === 'leads' ? '2px solid var(--color-primary)' : '2px solid transparent',
-                                    color: activeTab === 'leads' ? 'white' : '#94a3b8',
+                                    color: activeTab === 'leads' ? '#14212B' : '#5B6B70',
                                     fontWeight: activeTab === 'leads' ? 600 : 400,
                                     cursor: 'pointer'
                                 }}
@@ -651,7 +655,7 @@ https://crs-worldwide.com
                                     flex: 1,
                                     padding: '1rem 1.5rem', background: 'transparent',
                                     borderBottom: activeTab === 'costs' ? '2px solid var(--color-primary)' : '2px solid transparent',
-                                    color: activeTab === 'costs' ? 'white' : '#94a3b8',
+                                    color: activeTab === 'costs' ? '#14212B' : '#5B6B70',
                                     fontWeight: activeTab === 'costs' ? 600 : 400,
                                     cursor: 'pointer',
                                     display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem'
@@ -664,7 +668,7 @@ https://crs-worldwide.com
                                 style={{
                                     padding: '1rem 1.5rem', background: 'transparent',
                                     borderBottom: activeTab === 'banks' ? '2px solid var(--color-primary)' : '2px solid transparent',
-                                    color: activeTab === 'banks' ? 'white' : '#94a3b8',
+                                    color: activeTab === 'banks' ? '#14212B' : '#5B6B70',
                                     fontWeight: activeTab === 'banks' ? 600 : 400,
                                     cursor: 'pointer'
                                 }}
@@ -676,7 +680,7 @@ https://crs-worldwide.com
                                 style={{
                                     padding: '1rem 1.5rem', background: 'transparent',
                                     borderBottom: activeTab === 'appliances' ? '2px solid var(--color-primary)' : '2px solid transparent',
-                                    color: activeTab === 'appliances' ? 'white' : '#94a3b8',
+                                    color: activeTab === 'appliances' ? '#14212B' : '#5B6B70',
                                     fontWeight: activeTab === 'appliances' ? 600 : 400,
                                     cursor: 'pointer'
                                 }}
@@ -688,7 +692,7 @@ https://crs-worldwide.com
                                 style={{
                                     padding: '1rem 1.5rem', background: 'transparent',
                                     borderBottom: activeTab === 'params' ? '2px solid var(--color-primary)' : '2px solid transparent',
-                                    color: activeTab === 'params' ? 'white' : '#94a3b8',
+                                    color: activeTab === 'params' ? '#14212B' : '#5B6B70',
                                     fontWeight: activeTab === 'params' ? 600 : 400,
                                     cursor: 'pointer'
                                 }}
@@ -700,7 +704,7 @@ https://crs-worldwide.com
                                 style={{
                                     padding: '1rem 1.5rem', background: 'transparent',
                                     borderBottom: activeTab === 'solarman' ? '2px solid var(--color-primary)' : '2px solid transparent',
-                                    color: activeTab === 'solarman' ? 'white' : '#94a3b8',
+                                    color: activeTab === 'solarman' ? '#14212B' : '#5B6B70',
                                     fontWeight: activeTab === 'solarman' ? 600 : 400,
                                     cursor: 'pointer'
                                 }}
@@ -712,7 +716,7 @@ https://crs-worldwide.com
                                 style={{
                                     padding: '1rem 1.5rem', background: 'transparent',
                                     borderBottom: activeTab === 'staff' ? '2px solid var(--color-primary)' : '2px solid transparent',
-                                    color: activeTab === 'staff' ? 'white' : '#94a3b8',
+                                    color: activeTab === 'staff' ? '#14212B' : '#5B6B70',
                                     fontWeight: activeTab === 'staff' ? 600 : 400,
                                     cursor: 'pointer'
                                 }}
@@ -749,37 +753,37 @@ https://crs-worldwide.com
                     {activeTab === 'leads' && (
                         <div className="animate-fade-in">
                             {loading ? (
-                                <div style={{ textAlign: 'center', padding: '2rem', color: '#94a3b8' }}>Loading data...</div>
+                                <div style={{ textAlign: 'center', padding: '2rem', color: '#5B6B70' }}>Loading data...</div>
                             ) : leads.length === 0 ? (
-                                <div style={{ textAlign: 'center', padding: '2rem', color: '#64748b', border: '1px dashed rgba(255,255,255,0.1)', borderRadius: '0.5rem' }}>
+                                <div style={{ textAlign: 'center', padding: '2rem', color: '#5B6B70', border: '1px dashed #DCE3E1', borderRadius: '0.5rem' }}>
                                     No leads found.
                                 </div>
                             ) : (
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
                                     {leads.map(lead => (
-                                        <div key={lead.id} className="card" style={{ padding: '0', background: 'rgba(255,255,255,0.02)', borderRadius: '0.5rem', border: '1px solid rgba(255,255,255,0.05)', overflow: 'hidden' }}>
+                                        <div key={lead.id} className="card" style={{ padding: '0', background: '#F8FAF9', borderRadius: '0.5rem', border: '1px solid #EEF2F1', overflow: 'hidden' }}>
 
                                             {/* Header */}
                                             <div
                                                 onClick={() => setExpandedLead(expandedLead === lead.id ? null : lead.id)}
                                                 style={{
                                                     padding: '1rem', cursor: 'pointer', display: 'grid', gridTemplateColumns: '2fr 2fr 1fr 1fr 1fr auto', alignItems: 'center', gap: '1rem',
-                                                    background: expandedLead === lead.id ? 'rgba(255,255,255,0.05)' : 'transparent'
+                                                    background: expandedLead === lead.id ? '#EEF2F1' : 'transparent'
                                                 }}
                                             >
-                                                <div style={{ fontWeight: 600, color: 'white' }}>{lead.name}</div>
-                                                <div style={{ color: '#cbd5e1', fontSize: '0.9rem' }}>{lead.email || lead.phone}</div>
-                                                <div style={{ color: '#94a3b8', fontSize: '0.85rem' }}>{new Date(lead.created_at).toLocaleDateString()}</div>
+                                                <div style={{ fontWeight: 600, color: '#14212B' }}>{lead.name}</div>
+                                                <div style={{ color: '#3E4F55', fontSize: '0.9rem' }}>{lead.email || lead.phone}</div>
+                                                <div style={{ color: '#5B6B70', fontSize: '0.85rem' }}>{new Date(lead.created_at).toLocaleDateString()}</div>
 
                                                 {/* Indicators */}
                                                 <div style={{ display: 'flex', gap: '0.5rem' }}>
-                                                    {lead.status === 'emailed' && <span title="Report Emailed" style={{ padding: '2px 6px', borderRadius: '4px', background: 'rgba(16, 185, 129, 0.2)', color: '#10b981', fontSize: '0.75rem', fontWeight: 600 }}>EMAILED</span>}
-                                                    {lead.proposals?.length > 0 && <span title="Proposal Generated" style={{ padding: '2px 6px', borderRadius: '4px', background: 'rgba(59, 130, 246, 0.2)', color: '#60a5fa', fontSize: '0.75rem' }}>P</span>}
-                                                    {lead.site_visits?.length > 0 && <span title="Site Visit Requested" style={{ padding: '2px 6px', borderRadius: '4px', background: 'rgba(34, 197, 94, 0.2)', color: '#4ade80', fontSize: '0.75rem' }}>SV</span>}
-                                                    {lead.loan_applications?.length > 0 && <span title="Loan Applied" style={{ padding: '2px 6px', borderRadius: '4px', background: 'rgba(234, 179, 8, 0.2)', color: '#facc15', fontSize: '0.75rem' }}>$</span>}
+                                                    {lead.status === 'emailed' && <span title="Report Emailed" style={{ padding: '2px 6px', borderRadius: '4px', background: 'rgba(16, 185, 129, 0.2)', color: '#1D7A4E', fontSize: '0.75rem', fontWeight: 600 }}>EMAILED</span>}
+                                                    {lead.proposals?.length > 0 && <span title="Proposal Generated" style={{ padding: '2px 6px', borderRadius: '4px', background: 'rgba(59, 130, 246, 0.2)', color: '#14212B', fontSize: '0.75rem' }}>P</span>}
+                                                    {lead.site_visits?.length > 0 && <span title="Site Visit Requested" style={{ padding: '2px 6px', borderRadius: '4px', background: 'rgba(34, 197, 94, 0.2)', color: '#1D7A4E', fontSize: '0.75rem' }}>SV</span>}
+                                                    {lead.loan_applications?.length > 0 && <span title="Loan Applied" style={{ padding: '2px 6px', borderRadius: '4px', background: 'rgba(234, 179, 8, 0.2)', color: '#8A5A00', fontSize: '0.75rem' }}>$</span>}
                                                 </div>
 
-                                                <div style={{ color: '#64748b', fontSize: '0.85rem' }}>{lead.source}</div>
+                                                <div style={{ color: '#5B6B70', fontSize: '0.85rem' }}>{lead.source}</div>
 
                                                 <div style={{ transform: expandedLead === lead.id ? 'rotate(180deg)' : 'rotate(0deg)', transition: 'transform 0.2s' }}>
                                                     <ChevronDown size={20} color="#64748b" />
@@ -788,180 +792,180 @@ https://crs-worldwide.com
 
                                             {/* Expanded Content */}
                                             {expandedLead === lead.id && (
-                                                <div style={{ padding: '1rem', borderTop: '1px solid rgba(255,255,255,0.1)', background: 'rgba(0,0,0,0.2)' }}>
+                                                <div style={{ padding: '1rem', borderTop: '1px solid #DCE3E1', background: '#F8FAF9' }}>
                                                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '2rem' }}>
 
                                                         {/* Contact Info */}
                                                         <div>
                                                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
-                                                                <h4 style={{ color: '#cbd5e1', fontSize: '0.9rem', textTransform: 'uppercase', margin: 0 }}>Contact Details</h4>
+                                                                <h4 style={{ color: '#3E4F55', fontSize: '0.9rem', textTransform: 'uppercase', margin: 0 }}>Contact Details</h4>
                                                                 {editingLead === lead.id ? (
                                                                     <div style={{ display: 'flex', gap: '0.5rem' }}>
-                                                                        <button onClick={() => saveLeadEdit(lead.id)} style={{ padding: '4px 12px', background: 'rgba(16,185,129,0.2)', border: '1px solid rgba(16,185,129,0.3)', borderRadius: '4px', color: '#10b981', fontSize: '0.75rem', fontWeight: 600, cursor: 'pointer' }}>Save</button>
-                                                                        <button onClick={() => setEditingLead(null)} style={{ padding: '4px 12px', background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '4px', color: '#94a3b8', fontSize: '0.75rem', cursor: 'pointer' }}>Cancel</button>
+                                                                        <button onClick={() => saveLeadEdit(lead.id)} style={{ padding: '4px 12px', background: 'rgba(16,185,129,0.2)', border: '1px solid rgba(16,185,129,0.3)', borderRadius: '4px', color: '#1D7A4E', fontSize: '0.75rem', fontWeight: 600, cursor: 'pointer' }}>Save</button>
+                                                                        <button onClick={() => setEditingLead(null)} style={{ padding: '4px 12px', background: '#EEF2F1', border: '1px solid #DCE3E1', borderRadius: '4px', color: '#5B6B70', fontSize: '0.75rem', cursor: 'pointer' }}>Cancel</button>
                                                                     </div>
                                                                 ) : (
-                                                                    <button onClick={() => startEditLead(lead)} style={{ padding: '4px 12px', background: 'rgba(245,158,11,0.15)', border: '1px solid rgba(245,158,11,0.3)', borderRadius: '4px', color: '#f59e0b', fontSize: '0.75rem', fontWeight: 600, cursor: 'pointer' }}>Edit Lead</button>
+                                                                    <button onClick={() => startEditLead(lead)} style={{ padding: '4px 12px', background: 'rgba(245,158,11,0.15)', border: '1px solid rgba(245,158,11,0.3)', borderRadius: '4px', color: '#8A5A00', fontSize: '0.75rem', fontWeight: 600, cursor: 'pointer' }}>Edit Lead</button>
                                                                 )}
                                                             </div>
                                                             {editingLead === lead.id ? (
                                                                 <div style={{ display: 'grid', gap: '0.5rem' }}>
                                                                     <div>
-                                                                        <label style={{ fontSize: '0.7rem', color: '#64748b', textTransform: 'uppercase' }}>Name</label>
+                                                                        <label style={{ fontSize: '0.7rem', color: '#5B6B70', textTransform: 'uppercase' }}>Name</label>
                                                                         <input className="input-field" value={editLeadData.name} onChange={e => setEditLeadData({...editLeadData, name: e.target.value})} style={{ padding: '0.4rem 0.5rem', fontSize: '0.85rem' }} />
                                                                     </div>
                                                                     <div>
-                                                                        <label style={{ fontSize: '0.7rem', color: '#64748b', textTransform: 'uppercase' }}>Email</label>
+                                                                        <label style={{ fontSize: '0.7rem', color: '#5B6B70', textTransform: 'uppercase' }}>Email</label>
                                                                         <input className="input-field" value={editLeadData.email} onChange={e => setEditLeadData({...editLeadData, email: e.target.value})} style={{ padding: '0.4rem 0.5rem', fontSize: '0.85rem' }} />
                                                                     </div>
                                                                     <div>
-                                                                        <label style={{ fontSize: '0.7rem', color: '#64748b', textTransform: 'uppercase' }}>Phone</label>
+                                                                        <label style={{ fontSize: '0.7rem', color: '#5B6B70', textTransform: 'uppercase' }}>Phone</label>
                                                                         <input className="input-field" value={editLeadData.phone} onChange={e => setEditLeadData({...editLeadData, phone: e.target.value})} style={{ padding: '0.4rem 0.5rem', fontSize: '0.85rem' }} />
                                                                     </div>
                                                                     <div>
-                                                                        <label style={{ fontSize: '0.7rem', color: '#64748b', textTransform: 'uppercase' }}>Company</label>
+                                                                        <label style={{ fontSize: '0.7rem', color: '#5B6B70', textTransform: 'uppercase' }}>Company</label>
                                                                         <input className="input-field" value={editLeadData.company} onChange={e => setEditLeadData({...editLeadData, company: e.target.value})} style={{ padding: '0.4rem 0.5rem', fontSize: '0.85rem' }} />
                                                                     </div>
                                                                     <div>
-                                                                        <label style={{ fontSize: '0.7rem', color: '#64748b', textTransform: 'uppercase' }}>Location</label>
+                                                                        <label style={{ fontSize: '0.7rem', color: '#5B6B70', textTransform: 'uppercase' }}>Location</label>
                                                                         <input className="input-field" value={editLeadData.location} onChange={e => setEditLeadData({...editLeadData, location: e.target.value})} style={{ padding: '0.4rem 0.5rem', fontSize: '0.85rem' }} />
                                                                     </div>
                                                                     <div>
-                                                                        <label style={{ fontSize: '0.7rem', color: '#64748b', textTransform: 'uppercase' }}>Status</label>
+                                                                        <label style={{ fontSize: '0.7rem', color: '#5B6B70', textTransform: 'uppercase' }}>Status</label>
                                                                         <select className="input-field" value={editLeadData.status} onChange={e => setEditLeadData({...editLeadData, status: e.target.value})} style={{ padding: '0.4rem 0.5rem', fontSize: '0.85rem' }}>
-                                                                            <option value="new" style={{ background: '#0f172a', color: 'white' }}>New</option>
-                                                                            <option value="contacted" style={{ background: '#0f172a', color: 'white' }}>Contacted</option>
-                                                                            <option value="emailed" style={{ background: '#0f172a', color: 'white' }}>Emailed</option>
-                                                                            <option value="converted" style={{ background: '#0f172a', color: 'white' }}>Converted</option>
-                                                                            <option value="lost" style={{ background: '#0f172a', color: 'white' }}>Lost</option>
+                                                                            <option value="new" style={{ background: '#FFFFFF', color: '#14212B' }}>New</option>
+                                                                            <option value="contacted" style={{ background: '#FFFFFF', color: '#14212B' }}>Contacted</option>
+                                                                            <option value="emailed" style={{ background: '#FFFFFF', color: '#14212B' }}>Emailed</option>
+                                                                            <option value="converted" style={{ background: '#FFFFFF', color: '#14212B' }}>Converted</option>
+                                                                            <option value="lost" style={{ background: '#FFFFFF', color: '#14212B' }}>Lost</option>
                                                                         </select>
                                                                     </div>
                                                                 </div>
                                                             ) : (
                                                                 <>
-                                                                    <p style={{ color: '#94a3b8', fontSize: '0.9rem', margin: '0.25rem 0' }}>Phone: <span style={{ color: 'white' }}>{lead.phone}</span></p>
-                                                                    <p style={{ color: '#94a3b8', fontSize: '0.9rem', margin: '0.25rem 0' }}>Email: <span style={{ color: 'white' }}>{lead.email || '-'}</span></p>
-                                                                    {lead.company && <p style={{ color: '#94a3b8', fontSize: '0.9rem', margin: '0.25rem 0' }}>Company: <span style={{ color: 'white' }}>{lead.company}</span></p>}
-                                                                    {lead.location && <p style={{ color: '#94a3b8', fontSize: '0.9rem', margin: '0.25rem 0' }}>Location: <span style={{ color: 'white' }}>{lead.location}</span></p>}
-                                                                    {lead.message && <p style={{ color: '#94a3b8', fontSize: '0.9rem', margin: '0.5rem 0 0.25rem', whiteSpace: 'pre-wrap' }}>Message: <span style={{ color: 'white' }}>{lead.message}</span></p>}
+                                                                    <p style={{ color: '#5B6B70', fontSize: '0.9rem', margin: '0.25rem 0' }}>Phone: <span style={{ color: '#14212B' }}>{lead.phone}</span></p>
+                                                                    <p style={{ color: '#5B6B70', fontSize: '0.9rem', margin: '0.25rem 0' }}>Email: <span style={{ color: '#14212B' }}>{lead.email || '-'}</span></p>
+                                                                    {lead.company && <p style={{ color: '#5B6B70', fontSize: '0.9rem', margin: '0.25rem 0' }}>Company: <span style={{ color: '#14212B' }}>{lead.company}</span></p>}
+                                                                    {lead.location && <p style={{ color: '#5B6B70', fontSize: '0.9rem', margin: '0.25rem 0' }}>Location: <span style={{ color: '#14212B' }}>{lead.location}</span></p>}
+                                                                    {lead.message && <p style={{ color: '#5B6B70', fontSize: '0.9rem', margin: '0.5rem 0 0.25rem', whiteSpace: 'pre-wrap' }}>Message: <span style={{ color: '#14212B' }}>{lead.message}</span></p>}
                                                                 </>
                                                             )}
                                                         </div>
 
                                                         {/* Applications */}
                                                         <div>
-                                                            <h4 style={{ color: '#cbd5e1', marginBottom: '0.5rem', fontSize: '0.9rem', textTransform: 'uppercase' }}>Loan Applications</h4>
+                                                            <h4 style={{ color: '#3E4F55', marginBottom: '0.5rem', fontSize: '0.9rem', textTransform: 'uppercase' }}>Loan Applications</h4>
                                                             {lead.loan_applications?.length > 0 ? (
                                                                 lead.loan_applications.map(loan => (
-                                                                    <div key={loan.id} style={{ marginBottom: '0.5rem', fontSize: '0.9rem', color: '#94a3b8', borderBottom: '1px solid rgba(255,255,255,0.05)', paddingBottom: '0.5rem' }}>
-                                                                        <div>{formatCurrency(loan.loan_amount, lead.proposals?.[0]?.analysis_json?.currency)} • <span style={{ color: '#facc15' }}>{loan.status}</span></div>
+                                                                    <div key={loan.id} style={{ marginBottom: '0.5rem', fontSize: '0.9rem', color: '#5B6B70', borderBottom: '1px solid #EEF2F1', paddingBottom: '0.5rem' }}>
+                                                                        <div>{formatCurrency(loan.loan_amount, lead.proposals?.[0]?.analysis_json?.currency)} • <span style={{ color: '#8A5A00' }}>{loan.status}</span></div>
                                                                         <div style={{ fontSize: '0.8rem' }}>{loan.term_years} Yrs • Down: {formatCurrency(loan.down_payment, lead.proposals?.[0]?.analysis_json?.currency)}</div>
                                                                     </div>
                                                                 ))
-                                                            ) : <div style={{ fontSize: '0.9rem', color: '#64748b' }}>None</div>}
+                                                            ) : <div style={{ fontSize: '0.9rem', color: '#5B6B70' }}>None</div>}
 
-                                                            <h4 style={{ color: '#cbd5e1', marginTop: '1rem', marginBottom: '0.5rem', fontSize: '0.9rem', textTransform: 'uppercase' }}>Site Visits</h4>
+                                                            <h4 style={{ color: '#3E4F55', marginTop: '1rem', marginBottom: '0.5rem', fontSize: '0.9rem', textTransform: 'uppercase' }}>Site Visits</h4>
                                                             {lead.site_visits?.length > 0 ? (
                                                                 lead.site_visits.map(visit => (
-                                                                    <div key={visit.id} style={{ marginBottom: '0.5rem', fontSize: '0.9rem', color: '#94a3b8' }}>
-                                                                        <div style={{ color: 'white' }}>{visit.address}</div>
-                                                                        <div>{visit.preferred_date || 'Flexible'} • <span style={{ color: '#4ade80' }}>{visit.status}</span></div>
-                                                                        {visit.notes && <div style={{ fontSize: '0.8rem', fontStyle: 'italic', color: '#64748b' }}>"{visit.notes}"</div>}
+                                                                    <div key={visit.id} style={{ marginBottom: '0.5rem', fontSize: '0.9rem', color: '#5B6B70' }}>
+                                                                        <div style={{ color: '#14212B' }}>{visit.address}</div>
+                                                                        <div>{visit.preferred_date || 'Flexible'} • <span style={{ color: '#1D7A4E' }}>{visit.status}</span></div>
+                                                                        {visit.notes && <div style={{ fontSize: '0.8rem', fontStyle: 'italic', color: '#5B6B70' }}>"{visit.notes}"</div>}
                                                                     </div>
                                                                 ))
-                                                            ) : <div style={{ fontSize: '0.9rem', color: '#64748b' }}>None</div>}
+                                                            ) : <div style={{ fontSize: '0.9rem', color: '#5B6B70' }}>None</div>}
                                                         </div>
                                                     </div>
 
                                                     {/* Technical Proposal Data */}
                                                     {lead.proposals?.length > 0 && (
-                                                        <div style={{ marginTop: '1.5rem', paddingTop: '1rem', borderTop: '1px solid rgba(255,255,255,0.05)' }}>
+                                                        <div style={{ marginTop: '1.5rem', paddingTop: '1rem', borderTop: '1px solid #EEF2F1' }}>
                                                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
-                                                                <h4 style={{ color: '#cbd5e1', fontSize: '0.9rem', textTransform: 'uppercase', margin: 0 }}>System Design</h4>
+                                                                <h4 style={{ color: '#3E4F55', fontSize: '0.9rem', textTransform: 'uppercase', margin: 0 }}>System Design</h4>
                                                                 {editingProposal === lead.proposals[0].id ? (
                                                                     <div style={{ display: 'flex', gap: '0.5rem' }}>
-                                                                        <button onClick={() => recalculateAndSaveProposal(lead.proposals[0])} style={{ padding: '4px 12px', background: 'rgba(16,185,129,0.2)', border: '1px solid rgba(16,185,129,0.3)', borderRadius: '4px', color: '#10b981', fontSize: '0.75rem', fontWeight: 600, cursor: 'pointer' }}>Recalculate & Save</button>
-                                                                        <button onClick={() => setEditingProposal(null)} style={{ padding: '4px 12px', background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '4px', color: '#94a3b8', fontSize: '0.75rem', cursor: 'pointer' }}>Cancel</button>
+                                                                        <button onClick={() => recalculateAndSaveProposal(lead.proposals[0])} style={{ padding: '4px 12px', background: 'rgba(16,185,129,0.2)', border: '1px solid rgba(16,185,129,0.3)', borderRadius: '4px', color: '#1D7A4E', fontSize: '0.75rem', fontWeight: 600, cursor: 'pointer' }}>Recalculate & Save</button>
+                                                                        <button onClick={() => setEditingProposal(null)} style={{ padding: '4px 12px', background: '#EEF2F1', border: '1px solid #DCE3E1', borderRadius: '4px', color: '#5B6B70', fontSize: '0.75rem', cursor: 'pointer' }}>Cancel</button>
                                                                     </div>
                                                                 ) : (
-                                                                    <button onClick={() => startEditProposal(lead.proposals[0])} style={{ padding: '4px 12px', background: 'rgba(59,130,246,0.15)', border: '1px solid rgba(59,130,246,0.3)', borderRadius: '4px', color: '#60a5fa', fontSize: '0.75rem', fontWeight: 600, cursor: 'pointer' }}>Edit Equipment & Recalculate</button>
+                                                                    <button onClick={() => startEditProposal(lead.proposals[0])} style={{ padding: '4px 12px', background: 'rgba(59,130,246,0.15)', border: '1px solid rgba(59,130,246,0.3)', borderRadius: '4px', color: '#14212B', fontSize: '0.75rem', fontWeight: 600, cursor: 'pointer' }}>Edit Equipment & Recalculate</button>
                                                                 )}
                                                             </div>
 
                                                             {/* Current System Values - always shown */}
                                                             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '1rem', marginBottom: editingProposal === lead.proposals[0].id ? '1.5rem' : 0 }}>
                                                                 <div>
-                                                                    <div style={{ fontSize: '0.75rem', color: '#64748b' }}>PV Array</div>
-                                                                    <div style={{ fontSize: '1.1rem', fontWeight: 600, color: '#60a5fa' }}>{lead.proposals[0].system_size_pv_kw} kW</div>
+                                                                    <div style={{ fontSize: '0.75rem', color: '#5B6B70' }}>PV Array</div>
+                                                                    <div style={{ fontSize: '1.1rem', fontWeight: 600, color: '#14212B' }}>{lead.proposals[0].system_size_pv_kw} kW</div>
                                                                 </div>
                                                                 <div>
-                                                                    <div style={{ fontSize: '0.75rem', color: '#64748b' }}>Battery</div>
-                                                                    <div style={{ fontSize: '1.1rem', fontWeight: 600, color: '#10b981' }}>{lead.proposals[0].system_size_battery_kwh} kWh</div>
+                                                                    <div style={{ fontSize: '0.75rem', color: '#5B6B70' }}>Battery</div>
+                                                                    <div style={{ fontSize: '1.1rem', fontWeight: 600, color: '#1D7A4E' }}>{lead.proposals[0].system_size_battery_kwh} kWh</div>
                                                                 </div>
                                                                 <div>
-                                                                    <div style={{ fontSize: '0.75rem', color: '#64748b' }}>Inverter</div>
-                                                                    <div style={{ fontSize: '1.1rem', fontWeight: 600, color: '#f59e0b' }}>{lead.proposals[0].system_size_inverter_kw} kW</div>
+                                                                    <div style={{ fontSize: '0.75rem', color: '#5B6B70' }}>Inverter</div>
+                                                                    <div style={{ fontSize: '1.1rem', fontWeight: 600, color: '#8A5A00' }}>{lead.proposals[0].system_size_inverter_kw} kW</div>
                                                                 </div>
                                                                 <div>
-                                                                    <div style={{ fontSize: '0.75rem', color: '#64748b' }}>Backup</div>
-                                                                    <div style={{ fontSize: '1.1rem', fontWeight: 600, color: 'white' }}>{lead.proposals[0].analysis_json?.config?.outageHours || 4}h</div>
+                                                                    <div style={{ fontSize: '0.75rem', color: '#5B6B70' }}>Backup</div>
+                                                                    <div style={{ fontSize: '1.1rem', fontWeight: 600, color: '#14212B' }}>{lead.proposals[0].analysis_json?.config?.outageHours || 4}h</div>
                                                                 </div>
                                                                 <div>
-                                                                    <div style={{ fontSize: '0.75rem', color: '#64748b' }}>CAPEX</div>
-                                                                    <div style={{ fontSize: '1.1rem', fontWeight: 600, color: 'white' }}>{formatCurrency(lead.proposals[0].total_capex, lead.proposals[0].analysis_json?.currency)}</div>
+                                                                    <div style={{ fontSize: '0.75rem', color: '#5B6B70' }}>CAPEX</div>
+                                                                    <div style={{ fontSize: '1.1rem', fontWeight: 600, color: '#14212B' }}>{formatCurrency(lead.proposals[0].total_capex, lead.proposals[0].analysis_json?.currency)}</div>
                                                                 </div>
                                                             </div>
 
                                                             {/* Equipment Editor */}
                                                             {editingProposal === lead.proposals[0].id && (
-                                                                <div style={{ background: 'rgba(0,0,0,0.2)', borderRadius: '0.5rem', padding: '1rem', border: '1px solid rgba(255,255,255,0.05)' }}>
+                                                                <div style={{ background: '#F8FAF9', borderRadius: '0.5rem', padding: '1rem', border: '1px solid #EEF2F1' }}>
                                                                     {/* Config row */}
                                                                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem', marginBottom: '1rem' }}>
                                                                         <div>
-                                                                            <label style={{ fontSize: '0.7rem', color: '#64748b', textTransform: 'uppercase' }}>Backup Hours</label>
+                                                                            <label style={{ fontSize: '0.7rem', color: '#5B6B70', textTransform: 'uppercase' }}>Backup Hours</label>
                                                                             <input type="number" className="input-field" value={editOutageHours} onChange={e => setEditOutageHours(parseFloat(e.target.value) || 0)} style={{ padding: '0.4rem 0.5rem', fontSize: '0.85rem' }} />
                                                                         </div>
                                                                         <div>
-                                                                            <label style={{ fontSize: '0.7rem', color: '#64748b', textTransform: 'uppercase' }}>Phase</label>
+                                                                            <label style={{ fontSize: '0.7rem', color: '#5B6B70', textTransform: 'uppercase' }}>Phase</label>
                                                                             <select className="input-field" value={editPhase} onChange={e => setEditPhase(e.target.value)} style={{ padding: '0.4rem 0.5rem', fontSize: '0.85rem' }}>
-                                                                                <option value="single" style={{ background: '#0f172a', color: 'white' }}>Single Phase</option>
-                                                                                <option value="3-phase" style={{ background: '#0f172a', color: 'white' }}>3-Phase</option>
+                                                                                <option value="single" style={{ background: '#FFFFFF', color: '#14212B' }}>Single Phase</option>
+                                                                                <option value="3-phase" style={{ background: '#FFFFFF', color: '#14212B' }}>3-Phase</option>
                                                                             </select>
                                                                         </div>
                                                                     </div>
 
                                                                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
-                                                                        <label style={{ fontSize: '0.75rem', color: '#94a3b8', textTransform: 'uppercase', fontWeight: 600 }}>Equipment List</label>
-                                                                        <button onClick={addEditAppliance} style={{ padding: '2px 10px', background: 'rgba(59,130,246,0.15)', border: '1px solid rgba(59,130,246,0.3)', borderRadius: '4px', color: '#60a5fa', fontSize: '0.7rem', cursor: 'pointer' }}>+ Add Item</button>
+                                                                        <label style={{ fontSize: '0.75rem', color: '#5B6B70', textTransform: 'uppercase', fontWeight: 600 }}>Equipment List</label>
+                                                                        <button onClick={addEditAppliance} style={{ padding: '2px 10px', background: 'rgba(59,130,246,0.15)', border: '1px solid rgba(59,130,246,0.3)', borderRadius: '4px', color: '#14212B', fontSize: '0.7rem', cursor: 'pointer' }}>+ Add Item</button>
                                                                     </div>
 
                                                                     {editAppliances.length === 0 && (
-                                                                        <div style={{ textAlign: 'center', padding: '1rem', color: '#64748b', fontSize: '0.85rem' }}>No appliance data stored for this proposal. Add items to recalculate.</div>
+                                                                        <div style={{ textAlign: 'center', padding: '1rem', color: '#5B6B70', fontSize: '0.85rem' }}>No appliance data stored for this proposal. Add items to recalculate.</div>
                                                                     )}
 
                                                                     {editAppliances.map((app, idx) => (
                                                                         <div key={idx} style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 0.7fr 0.7fr auto', gap: '0.5rem', marginBottom: '0.4rem', alignItems: 'end' }}>
                                                                             <div>
-                                                                                {idx === 0 && <label style={{ fontSize: '0.65rem', color: '#475569' }}>Name</label>}
+                                                                                {idx === 0 && <label style={{ fontSize: '0.65rem', color: '#5B6B70' }}>Name</label>}
                                                                                 <input className="input-field" value={app.name} onChange={e => updateEditAppliance(idx, 'name', e.target.value)} style={{ padding: '0.35rem 0.5rem', fontSize: '0.8rem' }} />
                                                                             </div>
                                                                             <div>
-                                                                                {idx === 0 && <label style={{ fontSize: '0.65rem', color: '#475569' }}>Watts</label>}
+                                                                                {idx === 0 && <label style={{ fontSize: '0.65rem', color: '#5B6B70' }}>Watts</label>}
                                                                                 <input type="number" className="input-field" value={app.watts} onChange={e => updateEditAppliance(idx, 'watts', e.target.value)} style={{ padding: '0.35rem 0.5rem', fontSize: '0.8rem' }} />
                                                                             </div>
                                                                             <div>
-                                                                                {idx === 0 && <label style={{ fontSize: '0.65rem', color: '#475569' }}>Hours</label>}
+                                                                                {idx === 0 && <label style={{ fontSize: '0.65rem', color: '#5B6B70' }}>Hours</label>}
                                                                                 <input type="number" className="input-field" value={app.hours} onChange={e => updateEditAppliance(idx, 'hours', e.target.value)} style={{ padding: '0.35rem 0.5rem', fontSize: '0.8rem' }} />
                                                                             </div>
                                                                             <div>
-                                                                                {idx === 0 && <label style={{ fontSize: '0.65rem', color: '#475569' }}>Qty</label>}
+                                                                                {idx === 0 && <label style={{ fontSize: '0.65rem', color: '#5B6B70' }}>Qty</label>}
                                                                                 <input type="number" className="input-field" value={app.quantity} onChange={e => updateEditAppliance(idx, 'quantity', e.target.value)} style={{ padding: '0.35rem 0.5rem', fontSize: '0.8rem' }} />
                                                                             </div>
                                                                             <div>
-                                                                                {idx === 0 && <label style={{ fontSize: '0.65rem', color: '#475569' }}>Duty</label>}
+                                                                                {idx === 0 && <label style={{ fontSize: '0.65rem', color: '#5B6B70' }}>Duty</label>}
                                                                                 <input type="number" className="input-field" value={app.dutyCycle} step="0.1" onChange={e => updateEditAppliance(idx, 'dutyCycle', e.target.value)} style={{ padding: '0.35rem 0.5rem', fontSize: '0.8rem' }} />
                                                                             </div>
-                                                                            <button onClick={() => removeEditAppliance(idx)} style={{ background: 'rgba(239,68,68,0.15)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: '4px', color: '#ef4444', fontSize: '0.7rem', padding: '0.35rem 0.5rem', cursor: 'pointer', marginBottom: '1px' }}>✕</button>
+                                                                            <button onClick={() => removeEditAppliance(idx)} style={{ background: 'rgba(239,68,68,0.15)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: '4px', color: '#C8202A', fontSize: '0.7rem', padding: '0.35rem 0.5rem', cursor: 'pointer', marginBottom: '1px' }}>✕</button>
                                                                         </div>
                                                                     ))}
                                                                 </div>
@@ -971,7 +975,7 @@ https://crs-worldwide.com
 
                                                     {/* Actions Panel */}
                                                     {lead.proposals?.length > 0 && (
-                                                        <div style={{ marginTop: '1.5rem', paddingTop: '1rem', borderTop: '1px solid rgba(255,255,255,0.05)', display: 'flex', gap: '1rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                                                        <div style={{ marginTop: '1.5rem', paddingTop: '1rem', borderTop: '1px solid #EEF2F1', display: 'flex', gap: '1rem', flexWrap: 'wrap', alignItems: 'center' }}>
                                                             <ReportScopeSelect lead={lead} />
                                                             <button
                                                                 onClick={(e) => { e.stopPropagation(); setPreviewReportLead(lead); }}
@@ -984,7 +988,7 @@ https://crs-worldwide.com
                                                                 onClick={(e) => { e.stopPropagation(); handleSendReport(lead); }}
                                                                 className="btn-primary"
                                                                 disabled={renderingReportForLead?.id === lead.id || lead.status === 'emailed'}
-                                                                style={{ padding: '0.75rem 1.5rem', background: lead.status === 'emailed' ? 'rgba(16, 185, 129, 0.1)' : 'var(--color-primary)', color: lead.status === 'emailed' ? '#10b981' : 'white', border: lead.status === 'emailed' ? '1px solid #10b981' : 'none' }}
+                                                                style={{ padding: '0.75rem 1.5rem', background: lead.status === 'emailed' ? 'rgba(16, 185, 129, 0.1)' : 'var(--color-primary)', color: lead.status === 'emailed' ? '#1D7A4E' : 'white', border: lead.status === 'emailed' ? '1px solid #10b981' : 'none' }}
                                                             >
                                                                 {renderingReportForLead?.id === lead.id ? 'Generating Engine PDF...' : lead.status === 'emailed' ? 'Report Emailed ✓' : 'Review & Send Report'}
                                                             </button>
@@ -1005,33 +1009,33 @@ https://crs-worldwide.com
                             {/* Exchange Rate Status & Settings */}
                             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '2rem', marginBottom: '2rem' }}>
                                 {/* Status Card */}
-                                <div className="card" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.1) 0%, rgba(15, 23, 42, 0.4) 100%)', border: '1px solid rgba(16, 185, 129, 0.2)' }}>
-                                    <h3 style={{ fontSize: '1.25rem', color: 'white', marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                                <div className="card" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.1) 0%, #FFFFFF 100%)', border: '1px solid rgba(16, 185, 129, 0.2)' }}>
+                                    <h3 style={{ fontSize: '1.25rem', color: '#14212B', marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                                         <Activity size={20} color="var(--color-accent-emerald)" /> Bank Exchange Rate
                                     </h3>
-                                    <div style={{ fontSize: '0.8rem', color: '#94a3b8', marginTop: '-0.5rem', marginBottom: '1rem' }}>
+                                    <div style={{ fontSize: '0.8rem', color: '#5B6B70', marginTop: '-0.5rem', marginBottom: '1rem' }}>
                                         USD selling rate from the Commercial Bank of Ethiopia website
                                     </div>
                                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: '0.5rem' }}>
                                         <div>
-                                            <div style={{ fontSize: '0.85rem', color: '#cbd5e1' }}>Market Rate (USD/ETB)</div>
-                                            <div style={{ fontSize: '1.75rem', fontWeight: 700, color: 'white' }}>
+                                            <div style={{ fontSize: '0.85rem', color: '#3E4F55' }}>Market Rate (USD/ETB)</div>
+                                            <div style={{ fontSize: '1.75rem', fontWeight: 700, color: '#14212B' }}>
                                                 {exchangeRate ? Number(exchangeRate.rate_sell).toFixed(2) : '---'}
                                             </div>
                                         </div>
                                         <div style={{ textAlign: 'right' }}>
-                                            <div style={{ fontSize: '0.85rem', color: '#cbd5e1' }}>Effective Rate (Hedged)</div>
+                                            <div style={{ fontSize: '0.85rem', color: '#3E4F55' }}>Effective Rate (Hedged)</div>
                                             <div style={{ fontSize: '1.75rem', fontWeight: 700, color: 'var(--color-accent-emerald)' }}>
                                                 {exchangeRate ? (Number(exchangeRate.rate_sell) * (1 + (localConstants.EXCHANGE_RATE_HEDGE_PERCENT / 100))).toFixed(2) : '---'}
                                             </div>
                                         </div>
                                     </div>
-                                    <div style={{ fontSize: '0.75rem', color: '#94a3b8', marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                                    <div style={{ fontSize: '0.75rem', color: '#5B6B70', marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
                                         <span>
                                             Source: {exchangeRate?.source_url
                                                 ? <a href={exchangeRate.source_url} target="_blank" rel="noreferrer" style={{ color: 'var(--color-accent-emerald)' }}>{exchangeRate.source}</a>
                                                 : (exchangeRate?.source || '—')}
-                                            {exchangeRate?.live === false && <span style={{ color: '#eab308' }}> · not live</span>}
+                                            {exchangeRate?.live === false && <span style={{ color: '#8A5A00' }}> · not live</span>}
                                         </span>
                                         {exchangeRate?.rate_date && <span>Bank rate date: {new Date(exchangeRate.rate_date).toLocaleDateString()}</span>}
                                         <span>Fetched: {exchangeRate ? new Date(exchangeRate.fetched_at).toLocaleString() : 'Never'}</span>
@@ -1042,8 +1046,8 @@ https://crs-worldwide.com
                                 </div>
 
                                 {/* Risk Settings Card */}
-                                <div className="card" style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.05)' }}>
-                                    <h3 style={{ fontSize: '1.25rem', color: 'white', marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                                <div className="card" style={{ background: '#F8FAF9', border: '1px solid #EEF2F1' }}>
+                                    <h3 style={{ fontSize: '1.25rem', color: '#14212B', marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                                         <Settings size={20} /> Risk & Volatility
                                     </h3>
                                     <div>
@@ -1055,7 +1059,7 @@ https://crs-worldwide.com
                                                 value={localConstants.EXCHANGE_RATE_HEDGE_PERCENT}
                                                 onChange={(e) => handleChange('EXCHANGE_RATE_HEDGE_PERCENT', e.target.value)}
                                             />
-                                            <span style={{ color: '#64748b', fontSize: '0.9rem' }}>
+                                            <span style={{ color: '#5B6B70', fontSize: '0.9rem' }}>
                                                 Buffer added to base rate to protect against currency devaluation during procurement. default 15%.
                                             </span>
                                         </div>
@@ -1066,9 +1070,9 @@ https://crs-worldwide.com
                             {/* Equipment Cost Tables */}
                             <div style={{ display: 'grid', gap: '2rem' }}>
                                 {costSettings.map(item => (
-                                    <div key={item.id} className="card" style={{ padding: '1.5rem', background: 'rgba(255,255,255,0.02)' }}>
-                                        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '1.5rem', borderBottom: '1px solid rgba(255,255,255,0.05)', paddingBottom: '1rem' }}>
-                                            <h3 style={{ fontSize: '1.1rem', color: 'white', textTransform: 'uppercase', letterSpacing: '1px' }}>
+                                    <div key={item.id} className="card" style={{ padding: '1.5rem', background: '#F8FAF9' }}>
+                                        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '1.5rem', borderBottom: '1px solid #EEF2F1', paddingBottom: '1rem' }}>
+                                            <h3 style={{ fontSize: '1.1rem', color: '#14212B', textTransform: 'uppercase', letterSpacing: '1px' }}>
                                                 {EQUIPMENT_LABELS[item.equipment_type] || item.equipment_type.replace(/_/g, ' ')}
                                             </h3>
                                             <div style={{ color: 'var(--color-accent-electric-blue)', fontSize: '0.9rem' }}>
@@ -1095,13 +1099,13 @@ https://crs-worldwide.com
                                             </div>
                                         </div>
 
-                                        <div style={{ marginTop: '1.5rem', paddingTop: '1.5rem', borderTop: '1px solid rgba(255,255,255,0.05)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                        <div style={{ marginTop: '1.5rem', paddingTop: '1.5rem', borderTop: '1px solid #EEF2F1', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                                             <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
                                                 <label className="label" style={{ marginBottom: 0 }}>Margin / Markup (%)</label>
                                                 <input type="number" className="input-field" style={{ width: '100px' }} value={item.margin_percent} onChange={(e) => handleCostSettingChange(item.id, 'margin_percent', e.target.value)} />
                                             </div>
                                             <div style={{ textAlign: 'right' }}>
-                                                <div style={{ fontSize: '0.8rem', color: '#64748b', marginBottom: '0.25rem' }}>Live Projections</div>
+                                                <div style={{ fontSize: '0.8rem', color: '#5B6B70', marginBottom: '0.25rem' }}>Live Projections</div>
 
                                                 {(() => {
                                                     const baseRate = exchangeRate ? Number(exchangeRate.rate_sell) : 0;
@@ -1129,7 +1133,7 @@ https://crs-worldwide.com
 
                                                     return (
                                                         <>
-                                                            <div title={`Based on ${baseRate.toFixed(2)} ETB/USD`} style={{ fontSize: '0.9rem', color: '#cbd5e1', display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
+                                                            <div title={`Based on ${baseRate.toFixed(2)} ETB/USD`} style={{ fontSize: '0.9rem', color: '#3E4F55', display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
                                                                 <span>Bank Rate:</span>
                                                                 <span style={{ fontFamily: 'monospace' }}>{formatCurrency(bankCost)}</span>
                                                             </div>
@@ -1140,7 +1144,7 @@ https://crs-worldwide.com
                                                     );
                                                 })()}
 
-                                                <div style={{ fontSize: '0.75rem', color: '#64748b' }}>
+                                                <div style={{ fontSize: '0.75rem', color: '#5B6B70' }}>
                                                     Stored: {formatCurrency(
                                                         (() => {
                                                             switch (item.equipment_type) {
@@ -1158,18 +1162,18 @@ https://crs-worldwide.com
                                     </div>
                                 ))}
                                 {costSettings.length === 0 && !loading && (
-                                    <div style={{ padding: '2rem', textAlign: 'center', color: '#ef4444', border: '1px dashed #ef4444', borderRadius: '0.5rem' }}>
+                                    <div style={{ padding: '2rem', textAlign: 'center', color: '#C8202A', border: '1px dashed #ef4444', borderRadius: '0.5rem' }}>
                                         Error: Cost Settings tables not found. Please run the SQL setup script.
                                     </div>
                                 )}
                             </div>
 
                             {/* Action Bar */}
-                            <div style={{ marginTop: '2rem', display: 'flex', justifyContent: 'flex-end', gap: '1rem', borderTop: '1px solid rgba(255,255,255,0.1)', paddingTop: '1.5rem' }}>
+                            <div style={{ marginTop: '2rem', display: 'flex', justifyContent: 'flex-end', gap: '1rem', borderTop: '1px solid #DCE3E1', paddingTop: '1.5rem' }}>
                                 <button onClick={saveCostSettings} disabled={loading} className="btn-secondary" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                                     <Save size={18} /> Save Settings Only
                                 </button>
-                                <button onClick={handleRecalculateCosts} disabled={calculating} className="btn-primary" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', background: calculating ? '#64748b' : 'var(--color-primary)' }}>
+                                <button onClick={handleRecalculateCosts} disabled={calculating} className="btn-primary" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', background: calculating ? '#5B6B70' : 'var(--color-primary)' }}>
                                     <RefreshCw size={18} className={calculating ? 'animate-spin' : ''} />
                                     {calculating ? 'Running Cost Engine...' : 'Recalculate Unit Costs'}
                                 </button>
@@ -1181,7 +1185,7 @@ https://crs-worldwide.com
                     {activeTab === 'banks' && (
                         <div className="animate-fade-in">
                             <div className="card" style={{ marginBottom: '2rem' }}>
-                                <h3 style={{ fontSize: '1.25rem', color: 'white', marginBottom: '1rem' }}>Add New Bank Partner</h3>
+                                <h3 style={{ fontSize: '1.25rem', color: '#14212B', marginBottom: '1rem' }}>Add New Bank Partner</h3>
                                 <form onSubmit={handleAddBank} style={{ display: 'grid', gridTemplateColumns: '2fr 1fr auto', gap: '1rem', alignItems: 'end' }}>
                                     <div>
                                         <label className="label">Bank Name</label>
@@ -1210,25 +1214,25 @@ https://crs-worldwide.com
                                 </form>
                             </div>
 
-                            <h3 style={{ fontSize: '1.25rem', color: 'white', marginBottom: '1rem' }}>Active Bank Partners</h3>
+                            <h3 style={{ fontSize: '1.25rem', color: '#14212B', marginBottom: '1rem' }}>Active Bank Partners</h3>
                             <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
                                 <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                                    <thead style={{ background: 'rgba(255,255,255,0.05)' }}>
+                                    <thead style={{ background: '#EEF2F1' }}>
                                         <tr>
-                                            <th style={{ padding: '1rem', textAlign: 'left', color: '#cbd5e1' }}>Bank Name</th>
-                                            <th style={{ padding: '1rem', textAlign: 'left', color: '#cbd5e1' }}>Interest Rate</th>
-                                            <th style={{ padding: '1rem', textAlign: 'right', color: '#cbd5e1' }}>Actions</th>
+                                            <th style={{ padding: '1rem', textAlign: 'left', color: '#3E4F55' }}>Bank Name</th>
+                                            <th style={{ padding: '1rem', textAlign: 'left', color: '#3E4F55' }}>Interest Rate</th>
+                                            <th style={{ padding: '1rem', textAlign: 'right', color: '#3E4F55' }}>Actions</th>
                                         </tr>
                                     </thead>
                                     <tbody>
                                         {banks.map(bank => (
-                                            <tr key={bank.id} style={{ borderTop: '1px solid rgba(255,255,255,0.05)' }}>
-                                                <td style={{ padding: '1rem', color: 'white' }}>{bank.name}</td>
+                                            <tr key={bank.id} style={{ borderTop: '1px solid #EEF2F1' }}>
+                                                <td style={{ padding: '1rem', color: '#14212B' }}>{bank.name}</td>
                                                 <td style={{ padding: '1rem', color: 'var(--color-accent)' }}>{bank.interest_rate}%</td>
                                                 <td style={{ padding: '1rem', textAlign: 'right' }}>
                                                     <button
                                                         onClick={() => deleteBank(bank.id)}
-                                                        style={{ background: 'transparent', border: 'none', color: '#ef4444', cursor: 'pointer' }}
+                                                        style={{ background: 'transparent', border: 'none', color: '#C8202A', cursor: 'pointer' }}
                                                     >
                                                         Delete
                                                     </button>
@@ -1237,7 +1241,7 @@ https://crs-worldwide.com
                                         ))}
                                         {banks.length === 0 && (
                                             <tr>
-                                                <td colSpan="3" style={{ padding: '2rem', textAlign: 'center', color: '#64748b' }}>No banks found. Add one above.</td>
+                                                <td colSpan="3" style={{ padding: '2rem', textAlign: 'center', color: '#5B6B70' }}>No banks found. Add one above.</td>
                                             </tr>
                                         )}
                                     </tbody>
@@ -1250,7 +1254,7 @@ https://crs-worldwide.com
                     {activeTab === 'appliances' && (
                         <div className="animate-fade-in">
                             <div className="card" style={{ marginBottom: '2rem' }}>
-                                <h3 style={{ fontSize: '1.25rem', color: 'white', marginBottom: '1rem' }}>Add New Appliance</h3>
+                                <h3 style={{ fontSize: '1.25rem', color: '#14212B', marginBottom: '1rem' }}>Add New Appliance</h3>
                                 <form onSubmit={handleAddAppliance} style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '1rem', alignItems: 'end' }}>
                                     <div>
                                         <label className="label">Name</label>
@@ -1291,25 +1295,25 @@ https://crs-worldwide.com
                                 </form>
                             </div>
 
-                            <h3 style={{ fontSize: '1.25rem', color: 'white', marginBottom: '1rem' }}>Active Catalog</h3>
+                            <h3 style={{ fontSize: '1.25rem', color: '#14212B', marginBottom: '1rem' }}>Active Catalog</h3>
                             <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
                                 <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                                    <thead style={{ background: 'rgba(255,255,255,0.05)' }}>
+                                    <thead style={{ background: '#EEF2F1' }}>
                                         <tr>
-                                            <th style={{ padding: '1rem', textAlign: 'left', color: '#cbd5e1' }}>User Type</th>
-                                            <th style={{ padding: '1rem', textAlign: 'left', color: '#cbd5e1' }}>Category</th>
-                                            <th style={{ padding: '1rem', textAlign: 'left', color: '#cbd5e1' }}>Name</th>
-                                            <th style={{ padding: '1rem', textAlign: 'left', color: '#cbd5e1' }}>Watts</th>
-                                            <th style={{ padding: '1rem', textAlign: 'left', color: '#cbd5e1' }}>Duty Cycle</th>
-                                            <th style={{ padding: '1rem', textAlign: 'right', color: '#cbd5e1' }}>Actions</th>
+                                            <th style={{ padding: '1rem', textAlign: 'left', color: '#3E4F55' }}>User Type</th>
+                                            <th style={{ padding: '1rem', textAlign: 'left', color: '#3E4F55' }}>Category</th>
+                                            <th style={{ padding: '1rem', textAlign: 'left', color: '#3E4F55' }}>Name</th>
+                                            <th style={{ padding: '1rem', textAlign: 'left', color: '#3E4F55' }}>Watts</th>
+                                            <th style={{ padding: '1rem', textAlign: 'left', color: '#3E4F55' }}>Duty Cycle</th>
+                                            <th style={{ padding: '1rem', textAlign: 'right', color: '#3E4F55' }}>Actions</th>
                                         </tr>
                                     </thead>
                                     <tbody>
                                         {(applianceCatalog || []).map(app => (
-                                            <tr key={app.id} style={{ borderTop: '1px solid rgba(255,255,255,0.05)' }}>
-                                                <td style={{ padding: '1rem', color: '#94a3b8' }}>{app.user_type}</td>
-                                                <td style={{ padding: '1rem', color: '#94a3b8' }}>{app.category_label}</td>
-                                                <td style={{ padding: '1rem', color: 'white' }}>{app.name}</td>
+                                            <tr key={app.id} style={{ borderTop: '1px solid #EEF2F1' }}>
+                                                <td style={{ padding: '1rem', color: '#5B6B70' }}>{app.user_type}</td>
+                                                <td style={{ padding: '1rem', color: '#5B6B70' }}>{app.category_label}</td>
+                                                <td style={{ padding: '1rem', color: '#14212B' }}>{app.name}</td>
                                                 <td style={{ padding: '1rem', color: 'var(--color-accent)' }}>
                                                     {editingAppliance === app.id ? (
                                                         <input type="number" className="input-field" style={{ width: '80px', padding: '0.4rem' }} value={editValues.watts} onChange={e => setEditValues({...editValues, watts: e.target.value})} />
@@ -1317,7 +1321,7 @@ https://crs-worldwide.com
                                                         `${app.watts}W`
                                                     )}
                                                 </td>
-                                                <td style={{ padding: '1rem', color: 'white' }}>
+                                                <td style={{ padding: '1rem', color: '#14212B' }}>
                                                     {editingAppliance === app.id ? (
                                                         <input type="number" step="0.1" min="0.1" max="1" className="input-field" style={{ width: '80px', padding: '0.4rem' }} value={editValues.duty_cycle} onChange={e => setEditValues({...editValues, duty_cycle: e.target.value})} />
                                                     ) : (
@@ -1327,13 +1331,13 @@ https://crs-worldwide.com
                                                 <td style={{ padding: '1rem', textAlign: 'right' }}>
                                                     {editingAppliance === app.id ? (
                                                         <>
-                                                            <button onClick={() => saveEditAppliance(app.id)} style={{ background: 'transparent', border: 'none', color: '#22c55e', cursor: 'pointer', marginRight: '0.75rem' }}>Save</button>
-                                                            <button onClick={() => setEditingAppliance(null)} style={{ background: 'transparent', border: 'none', color: '#94a3b8', cursor: 'pointer' }}>Cancel</button>
+                                                            <button onClick={() => saveEditAppliance(app.id)} style={{ background: 'transparent', border: 'none', color: '#1D7A4E', cursor: 'pointer', marginRight: '0.75rem' }}>Save</button>
+                                                            <button onClick={() => setEditingAppliance(null)} style={{ background: 'transparent', border: 'none', color: '#5B6B70', cursor: 'pointer' }}>Cancel</button>
                                                         </>
                                                     ) : (
                                                         <>
-                                                            <button onClick={() => startEditAppliance(app)} style={{ background: 'transparent', border: 'none', color: '#3b82f6', cursor: 'pointer', marginRight: '0.75rem' }}>Edit</button>
-                                                            <button onClick={() => deleteAppliance(app.id)} style={{ background: 'transparent', border: 'none', color: '#ef4444', cursor: 'pointer' }}>Delete</button>
+                                                            <button onClick={() => startEditAppliance(app)} style={{ background: 'transparent', border: 'none', color: '#14212B', cursor: 'pointer', marginRight: '0.75rem' }}>Edit</button>
+                                                            <button onClick={() => deleteAppliance(app.id)} style={{ background: 'transparent', border: 'none', color: '#C8202A', cursor: 'pointer' }}>Delete</button>
                                                         </>
                                                     )}
                                                 </td>
@@ -1341,7 +1345,7 @@ https://crs-worldwide.com
                                         ))}
                                         {(!applianceCatalog || applianceCatalog.length === 0) && (
                                             <tr>
-                                                <td colSpan="6" style={{ padding: '2rem', textAlign: 'center', color: '#64748b' }}>No appliances found. Add one above.</td>
+                                                <td colSpan="6" style={{ padding: '2rem', textAlign: 'center', color: '#5B6B70' }}>No appliances found. Add one above.</td>
                                             </tr>
                                         )}
                                     </tbody>
@@ -1355,31 +1359,31 @@ https://crs-worldwide.com
                         <div>
                             <div style={{ marginBottom: '1.5rem', padding: '1rem', border: '1px dashed var(--color-accent)', borderRadius: '0.5rem', background: 'rgba(234, 179, 8, 0.1)', display: 'flex', gap: '1rem', alignItems: 'center' }}>
                                 <Info size={20} color="var(--color-accent)" />
-                                <div style={{ fontSize: '0.9rem', color: '#cbd5e1' }}>
+                                <div style={{ fontSize: '0.9rem', color: '#3E4F55' }}>
                                     <strong>Note:</strong> Some parameters below (Cost Units) are managed automatically by the Cost Engine. Manual edits here may be overwritten.
                                 </div>
                             </div>
                             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.5rem' }}>
                                 {Object.entries(localConstants).map(([key, value]) => (
-                                    <div key={key} style={{ background: 'rgba(255,255,255,0.03)', padding: '1rem', borderRadius: '0.5rem' }}>
-                                        <label className="label" style={{ color: '#cbd5e1' }}>{formatLabel(key)}</label>
+                                    <div key={key} style={{ background: '#F8FAF9', padding: '1rem', borderRadius: '0.5rem' }}>
+                                        <label className="label" style={{ color: '#3E4F55' }}>{formatLabel(key)}</label>
                                         <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.5rem' }}>
                                             <input
                                                 type="number"
                                                 step="0.01"
                                                 className="input-field"
-                                                style={{ background: 'rgba(0,0,0,0.3)', color: 'white', border: '1px solid rgba(255,255,255,0.1)' }}
+                                                style={{ background: '#FFFFFF', color: '#14212B', border: '1px solid #DCE3E1' }}
                                                 value={value}
                                                 onChange={(e) => handleChange(key, e.target.value)}
                                             />
                                         </div>
-                                        <small style={{ color: '#64748b', fontSize: '0.8rem', display: 'block', lineHeight: 1.4 }}>
+                                        <small style={{ color: '#5B6B70', fontSize: '0.8rem', display: 'block', lineHeight: 1.4 }}>
                                             {DESCRIPTIONS[key] || "System parameter."}
                                         </small>
                                     </div>
                                 ))}
                             </div>
-                            <div style={{ marginTop: '2rem', display: 'flex', gap: '1rem', justifyContent: 'flex-end', borderTop: '1px solid rgba(255,255,255,0.1)', paddingTop: '1rem' }}>
+                            <div style={{ marginTop: '2rem', display: 'flex', gap: '1rem', justifyContent: 'flex-end', borderTop: '1px solid #DCE3E1', paddingTop: '1rem' }}>
                                 <button onClick={handleSave} className="btn-primary">Save Changes</button>
                             </div>
                         </div>
@@ -1390,13 +1394,13 @@ https://crs-worldwide.com
 
             {/* Preview Report Modal */}
             {previewReportLead && previewReportLead.proposals?.[0]?.analysis_json && (
-                <div style={{ position: 'fixed',  top: 0, left: 0, width: '100vw', height: '100vh', background: 'rgba(0,0,0,0.9)', backdropFilter: 'blur(10px)', zIndex: 10000, overflowY: 'auto' }}>
-                    <div style={{ position: 'sticky',  padding: '1rem', background: 'rgba(15, 23, 42, 0.95)', borderBottom: '1px solid var(--color-border-glass)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', zIndex: 10001 }}>
-                        <div style={{ color: 'white', fontWeight: 600 }}>Preview: {previewReportLead.name}'s Report</div>
+                <div style={{ position: 'fixed',  top: 0, left: 0, width: '100vw', height: '100vh', background: 'rgba(15,26,34,0.62)', backdropFilter: 'blur(10px)', zIndex: 10000, overflowY: 'auto' }}>
+                    <div style={{ position: 'sticky',  padding: '1rem', background: '#F4F6F5', borderBottom: '1px solid var(--color-border-glass)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', zIndex: 10001 }}>
+                        <div style={{ color: '#14212B', fontWeight: 600 }}>Preview: {previewReportLead.name}'s Report</div>
                         <div style={{ display: 'flex', gap: '1rem' }}>
                             <ReportScopeSelect lead={previewReportLead} />
                             <button onClick={() => { handleSendReport(previewReportLead); setPreviewReportLead(null); }} className="btn-primary">Send This Report</button>
-                            <button onClick={() => setPreviewReportLead(null)} className="btn-icon-only"><X size={24} color="white" /></button>
+                            <button onClick={() => setPreviewReportLead(null)} className="btn-icon-only"><X size={24} color="#14212B" /></button>
                         </div>
                     </div>
                     <div style={{ padding: '2rem 0' }}>

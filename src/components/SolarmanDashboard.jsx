@@ -165,25 +165,25 @@ export default function SolarmanDashboard() {
                                 <AreaChart data={chartData} margin={{ top: 10, right: 30, left: 0, bottom: 0 }}>
                                     <defs>
                                         <linearGradient id="colorLoad" x1="0" y1="0" x2="0" y2="1">
-                                            <stop offset="5%" stopColor="#ef4444" stopOpacity={0.3}/>
-                                            <stop offset="95%" stopColor="#ef4444" stopOpacity={0}/>
+                                            <stop offset="5%" stopColor="#C8202A" stopOpacity={0.3}/>
+                                            <stop offset="95%" stopColor="#C8202A" stopOpacity={0}/>
                                         </linearGradient>
                                         <linearGradient id="colorPv" x1="0" y1="0" x2="0" y2="1">
-                                            <stop offset="5%" stopColor="#eab308" stopOpacity={0.3}/>
-                                            <stop offset="95%" stopColor="#eab308" stopOpacity={0}/>
+                                            <stop offset="5%" stopColor="#8A5A00" stopOpacity={0.3}/>
+                                            <stop offset="95%" stopColor="#8A5A00" stopOpacity={0}/>
                                         </linearGradient>
                                     </defs>
                                     <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
-                                    <XAxis dataKey="time" stroke="#94a3b8" />
-                                    <YAxis stroke="#94a3b8" />
+                                    <XAxis dataKey="time" stroke="#5B6B70" />
+                                    <YAxis stroke="#5B6B70" />
                                     <Tooltip 
-                                        contentStyle={{ backgroundColor: '#1e293b', borderColor: '#334155', color: '#f8fafc' }}
-                                        labelStyle={{ color: '#94a3b8' }}
+                                        contentStyle={{ backgroundColor: '#FFFFFF', borderColor: '#DCE3E1', color: '#14212B' }}
+                                        labelStyle={{ color: '#5B6B70' }}
                                         labelFormatter={(label, payload) => payload?.[0]?.payload?.fullDate || label}
                                     />
                                     <Legend />
-                                    <Area type="monotone" name="Consumption (kW)" dataKey="load" stroke="#ef4444" fillOpacity={1} fill="url(#colorLoad)" />
-                                    <Area type="monotone" name="Solar PV (kW)" dataKey="pv" stroke="#eab308" fillOpacity={1} fill="url(#colorPv)" />
+                                    <Area type="monotone" name="Consumption (kW)" dataKey="load" stroke="#C8202A" fillOpacity={1} fill="url(#colorLoad)" />
+                                    <Area type="monotone" name="Solar PV (kW)" dataKey="pv" stroke="#8A5A00" fillOpacity={1} fill="url(#colorPv)" />
                                 </AreaChart>
                             </ResponsiveContainer>
                         </div>
