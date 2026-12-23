@@ -85,9 +85,6 @@ const hint = (name) => {
 const Chevron = () => (
     <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#14212B" strokeWidth="2"><path d="m6 9 6 6 6-6" /></svg>
 );
-const Arrow = () => (
-    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.2"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
-);
 
 const GuidedCalculator = ({ userType, appliances, setAppliances, outageHours, setOutageHours, phase, setPhase, systemType = 'solar', setSystemType, site, setSite, defaultPsh, outageDaysPerWeek = 7, setOutageDaysPerWeek, outageStartHour = 18, setOutageStartHour, outagePatternKnown = false, setOutagePatternKnown, currency = 'ETB', localPrices = {}, setLocalPrices, intlDefaults = {}, applianceCatalog, isLoadingCatalog, onCalculate, onBack, renderHeader, startLabel, onPresetChange }) => {
     const [currentStep, setCurrentStep] = useState(1);
@@ -181,7 +178,7 @@ const GuidedCalculator = ({ userType, appliances, setAppliances, outageHours, se
                 <div style={{ color: 'var(--sun-ink)' }}>Kept on during an outage</div>
                 <strong>{keptOn} of {appliances.length} appliances</strong>
             </div>
-            <button className="rd-btn primary block" onClick={() => goStep(2)} disabled={!canContinue}>Next: outages <Arrow /></button>
+            <button className="rd-btn primary block" onClick={() => goStep(2)} disabled={!canContinue}>Next: outages</button>
             <div style={{ textAlign: 'center', marginTop: 12 }}><button className="rd-textbtn" onClick={onBack}>Back</button></div>
         </>
     ) : (
@@ -194,7 +191,7 @@ const GuidedCalculator = ({ userType, appliances, setAppliances, outageHours, se
                 <div className="rd-kv"><dt>Place</dt><dd>{placeName}</dd></div>
                 <div className="rd-kv"><dt>Charging</dt><dd>{systemType === 'battery_only' ? 'Grid only' : 'Solar'}</dd></div>
             </dl>
-            <button className="rd-btn primary block" onClick={onCalculate} disabled={!canContinue || !(outageHours > 0)}>See my system <Arrow /></button>
+            <button className="rd-btn primary block" onClick={onCalculate} disabled={!canContinue || !(outageHours > 0)}>See my system</button>
             <div style={{ textAlign: 'center', marginTop: 12 }}><button className="rd-textbtn" onClick={() => goStep(1)}>Back to appliances</button></div>
         </>
     );
@@ -243,15 +240,16 @@ const GuidedCalculator = ({ userType, appliances, setAppliances, outageHours, se
                                             ) : a.name}
                                             {!a.isCustom && hint(a.name) && <small>{hint(a.name)}</small>}
                                         </div>
-                                        <div className="watts" role="cell">{numberCell(a, 'watts', 'W', { min: 0, max: 50000, step: 5 })}</div>
+                                        <div className="watts" role="cell"><span className="rd-cell-k" aria-hidden="true">Watts</span>{numberCell(a, 'watts', 'W', { min: 0, max: 50000, step: 5 })}</div>
                                         <div className="qty" role="cell">
+                                            <span className="rd-cell-k" aria-hidden="true">How many</span>
                                             <div className="rd-stepper">
                                                 <button onClick={() => update(a.id, { quantity: Math.max(1, a.quantity - 1) })} disabled={a.quantity <= 1} aria-label={`One fewer ${a.name}`}>−</button>
                                                 <output aria-live="polite">{a.quantity}</output>
                                                 <button onClick={() => update(a.id, { quantity: a.quantity + 1 })} aria-label={`One more ${a.name}`}>+</button>
                                             </div>
                                         </div>
-                                        <div className="hrs" role="cell">{numberCell(a, 'hours', 'h', { min: 0, max: 24, step: 0.5 })}</div>
+                                        <div className="hrs" role="cell"><span className="rd-cell-k" aria-hidden="true">Hours a day</span>{numberCell(a, 'hours', 'h', { min: 0, max: 24, step: 0.5 })}</div>
                                         <div className="keep" role="cell">
                                             <label className="rd-switch">
                                                 <input type="checkbox" checked={a.backup !== false} onChange={e => update(a.id, { backup: e.target.checked })} />
@@ -303,6 +301,31 @@ const GuidedCalculator = ({ userType, appliances, setAppliances, outageHours, se
                     {currentStep === 2 && (
                         <>
                             <button className="rd-textbtn" onClick={() => goStep(1)} style={{ marginBottom: 10, textDecoration: 'none' }}>&larr; Appliances</button>
+                            <section className="rd-card" aria-labelledby="rd-place-title">
+                                <h2 id="rd-place-title" className="wide">Where is the building?</h2>
+                                <p className="lede">{systemType === 'solar' ? 'We load that town\u2019s sunshine to size the solar panels.' : 'Sets the currency of the quote.'}</p>
+                                <SiteLocationPicker value={site} onChange={setSite} defaultPsh={defaultPsh} showSun={systemType === 'solar'} />
+                                {currency === 'USD' && (
+                                    <div style={{ marginTop: 18, paddingTop: 16, borderTop: '1px solid var(--line)' }}>
+                                        <strong>Your electricity bill</strong>
+                                        <p className="muted small" style={{ margin: '4px 0 12px' }}>This place is outside Ethiopia, so the quote is in US dollars. Your average monthly bill shows what solar will save you. It only covers the hours you had power, so we add the blackout hours, then a {Math.round((intlDefaults.gridRise ?? 0.15) * 100)}% price rise each year.</p>
+                                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
+                                            <label className="small"><strong>Average monthly bill, USD</strong> (optional)
+                                                <input type="number" min="0" step="1" inputMode="decimal" className="rd-input" placeholder="e.g. 80"
+                                                    value={localPrices.billUsd ?? ''} onChange={e => setLocalPrices && setLocalPrices({ ...localPrices, billUsd: e.target.value })} />
+                                            </label>
+                                            <label className="small">Diesel, USD per litre
+                                                <input type="number" min="0" step="0.05" className="rd-input" placeholder={String(intlDefaults.fuel)}
+                                                    value={localPrices.fuelUsd ?? ''} onChange={e => setLocalPrices && setLocalPrices({ ...localPrices, fuelUsd: e.target.value })} />
+                                            </label>
+                                        </div>
+                                        <p className="muted small" style={{ marginTop: 10 }}>
+                                            {(() => { const t = typicalGridPrice(site?.countryCode); return <>Without a bill we use the {t.source}: <strong>${t.usd.toFixed(3)} per kWh</strong>. With a bill, we check it against this price.</>; })()}
+                                        </p>
+                                    </div>
+                                )}
+                            </section>
+
                             <section className="rd-card" aria-labelledby="rd-out-title">
                                 <h2 id="rd-out-title" className="wide">How long do outages usually last?</h2>
                                 <p className="lede">The battery is sized to carry your &ldquo;keep on&rdquo; appliances for this long.</p>
@@ -352,34 +375,10 @@ const GuidedCalculator = ({ userType, appliances, setAppliances, outageHours, se
                                 </div>
                             </section>
 
-                            <section className="rd-card" aria-labelledby="rd-place-title">
-                                <h2 id="rd-place-title" className="wide">Where is the building?</h2>
-                                <p className="lede">{systemType === 'solar' ? 'We load that town\u2019s sunshine to size the solar panels.' : 'Sets the currency of the quote.'}</p>
-                                <SiteLocationPicker value={site} onChange={setSite} defaultPsh={defaultPsh} showSun={systemType === 'solar'} />
-                                {currency === 'USD' && (
-                                    <div style={{ marginTop: 18, paddingTop: 16, borderTop: '1px solid var(--line)' }}>
-                                        <strong>Your electricity bill</strong>
-                                        <p className="muted small" style={{ margin: '4px 0 12px' }}>This place is outside Ethiopia, so the quote is in US dollars. Your average monthly bill shows what solar will save you. It only covers the hours you had power, so we add the blackout hours, then a {Math.round((intlDefaults.gridRise ?? 0.15) * 100)}% price rise each year.</p>
-                                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
-                                            <label className="small"><strong>Average monthly bill, USD</strong> (optional)
-                                                <input type="number" min="0" step="1" inputMode="decimal" className="rd-input" placeholder="e.g. 80"
-                                                    value={localPrices.billUsd ?? ''} onChange={e => setLocalPrices && setLocalPrices({ ...localPrices, billUsd: e.target.value })} />
-                                            </label>
-                                            <label className="small">Diesel, USD per litre
-                                                <input type="number" min="0" step="0.05" className="rd-input" placeholder={String(intlDefaults.fuel)}
-                                                    value={localPrices.fuelUsd ?? ''} onChange={e => setLocalPrices && setLocalPrices({ ...localPrices, fuelUsd: e.target.value })} />
-                                            </label>
-                                        </div>
-                                        <p className="muted small" style={{ marginTop: 10 }}>
-                                            {(() => { const t = typicalGridPrice(site?.countryCode); return <>Without a bill we use the {t.source}: <strong>${t.usd.toFixed(3)} per kWh</strong>. With a bill, we check it against this price.</>; })()}
-                                        </p>
-                                    </div>
-                                )}
-                            </section>
-
                             <section className="rd-card" aria-labelledby="rd-charge-title">
-                                <h2 id="rd-charge-title" className="wide">How should the battery charge?</h2>
-                                <div role="radiogroup" aria-labelledby="rd-charge-title" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 12, marginTop: 16 }}>
+                                <h2 id="rd-charge-title" className="wide">Your system</h2>
+                                <p className="lede" style={{ marginBottom: 0 }}>How the battery charges, and the building&rsquo;s grid connection.</p>
+                                <div role="radiogroup" aria-label="How the battery charges" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 12, marginTop: 16 }}>
                                     {[
                                         { id: 'solar', label: 'Solar and battery (recommended)', desc: 'Panels charge the battery and cut your daily electricity bill.' },
                                         { id: 'battery_only', label: 'Battery only', desc: 'No panels. The grid charges the battery, and it takes over when the grid fails.' }
@@ -389,15 +388,15 @@ const GuidedCalculator = ({ userType, appliances, setAppliances, outageHours, se
                                         </button>
                                     ))}
                                 </div>
-                                <details style={{ marginTop: 20 }}>
-                                    <summary>More options: grid connection</summary>
-                                    <div role="radiogroup" aria-label="Grid connection" className="rd-chips" style={{ marginTop: 12 }}>
+                                <div style={{ borderTop: '1px solid var(--line)', marginTop: 22, paddingTop: 18 }}>
+                                    <strong id="rd-phase-title">Grid connection</strong>
+                                    <div role="radiogroup" aria-labelledby="rd-phase-title" className="rd-chips" style={{ marginTop: 10 }}>
                                         {[['unknown', 'I don\u2019t know'], ['1-phase', 'Single phase'], ['3-phase', 'Three phase']].map(([id, label]) => (
                                             <button key={id} role="radio" className="rd-chip" aria-checked={phase === id} onClick={() => setPhase(id)}>{label}</button>
                                         ))}
                                     </div>
                                     <p className="muted small" style={{ marginTop: 8 }}>Most homes are single phase. Large villas and workshops are often three phase. Not sure? Leave it: the price assumes single phase, and we confirm on the site visit. Three phase costs more: it needs a three-phase inverter and extra battery packs.</p>
-                                </details>
+                                </div>
                             </section>
                         </>
                     )}

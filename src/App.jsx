@@ -656,7 +656,7 @@ function App() {
                     {step === 3 && results && (
                         <>
                             <RdHeader step={3} onHome={() => setStep(0)} onHelp={() => setShowManual(true)}
-                                right={<button className="link" onClick={() => setStep(1)}>&larr; Change my answers</button>} />
+                                right={<button className="link" onClick={() => setStep(1)}>&larr; <span className="hide-sm">Change my answers</span><span className="show-sm">Edit</span></button>} />
                             <PremiumResults
                                 systemSize={results.systemSize}
                                 financials={results.financials}

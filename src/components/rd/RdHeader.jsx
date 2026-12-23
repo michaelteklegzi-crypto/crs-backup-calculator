@@ -23,6 +23,7 @@ const RdHeader = ({ dark = false, step = 0, onHome, onHelp, onAbout, onStaff, ri
                         })}
                     </nav>
                 ) : null}
+                {step > 0 && <span className="rd-steps-sm" aria-hidden="true">Step {step} of 3<strong>{STEP_NAMES[step - 1]}</strong></span>}
                 <nav className="rd-nav" aria-label="Main">
                     {right}
                     {step === 0 && <button className="link hide-sm" onClick={onAbout}>About CRS</button>}
