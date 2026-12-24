@@ -288,15 +288,10 @@
 @media (prefers-reduced-motion: reduce) { .rd-modal-root, .rd-modal { animation: none !important; } }
 
 /* Help (HelpModal.jsx) */
-.rd-help { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 28px; align-items: start; }
-.rd-help-video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #0F1A22; border-radius: 12px; }
-.rd-help-list { display: grid; gap: 10px; }
-.rd-help-pick { display: flex; gap: 12px; align-items: center; padding: 10px; }
-.rd-help-pick[aria-checked="true"] { padding: 9.5px; }
-.rd-help-pick img { width: 112px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; flex: none; }
-.rd-help-steps { margin-top: 10px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 14px; }
-.rd-help-steps ol { margin: 0; padding-left: 18px; display: grid; gap: 8px; color: var(--ink-2); }
-@media (max-width: 900px) { .rd-help { grid-template-columns: 1fr; } }
+.rd-help-steps-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.rd-help-steps-list li { display: flex; gap: 14px; }
+.rd-help-steps-list .n { flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--ink); color: #fff; font-weight: 700; font-size: 15px; display: flex; align-items: center; justify-content: center; }
+.rd-help-steps-list p { margin-top: 2px; }
 
 /* Electricity bill card (PremiumResults) */
 .rd-bill-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px; align-items: end; }
