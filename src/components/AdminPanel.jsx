@@ -2,7 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { X, Info, Database, Settings, ChevronDown, ChevronRight, User, Phone, MapPin, Calendar, DollarSign, FileText, RefreshCw, Save, Truck, Activity } from 'lucide-react';
 import { supabase } from '../utils/supabaseClient';
 import { runCostEngine, fetchExchangeRate } from '../utils/costEngine';
-import { calculateSystemSize, calculateFinancials, calculateHourlyEnergy } from '../utils/logic';
+import { calculateSystemSize, calculateFinancials, calculateHourlyEnergy, localizeConstants } from '../utils/logic';
+import { checkQuotePrices } from '../utils/quotePrices';
 import PremiumResults from './PremiumResults';
 import PDFReportTemplate from './PDFReportTemplate';
 import { generatePDFReport } from '../utils/pdfExport';
@@ -95,6 +96,8 @@ const EQUIPMENT_LABELS = {
 const AdminPanel = ({ constants, onUpdate, isOpen, onClose, applianceCatalog, fetchApplianceCatalog, userRole, currentUser, onSignOut, onPushToCalculator }) => {
     const [activeTab, setActiveTab] = useState(userRole === 'field' ? 'field_audits' : 'leads'); // 'params' | 'leads' | 'banks' | 'costs' | 'appliances' | 'field_audits'
     const [localConstants, setLocalConstants] = useState(constants);
+    // Follow the shared settings when they finish loading or are saved, so this screen never edits stale defaults
+    useEffect(() => { setLocalConstants(constants); }, [constants]);
     const [leads, setLeads] = useState([]);
     const [banks, setBanks] = useState([]);
     const [loading, setLoading] = useState(false);
@@ -316,7 +319,8 @@ https://crs-worldwide.com
             }]);
         }
         setEditOutageHours(cfg.outageHours || 4);
-        setEditPhase(cfg.phase || 'single');
+        // Older admin recalculations stored 'single' for both unknown and single phase
+        setEditPhase(cfg.phase === 'single' || !cfg.phase ? 'unknown' : cfg.phase);
     };
 
     const addEditAppliance = () => {
@@ -333,28 +337,61 @@ https://crs-worldwide.com
         setEditAppliances(updated);
     };
 
+    // Reprices a saved quote with today's settings. Everything else comes from the original quote:
+    // currency and site, the field audit's measured peak, off-grid choice, outage days, customer type,
+    // the bill entered outside Ethiopia. Only the equipment list, backup hours and phase can be edited here.
     const recalculateAndSaveProposal = async (proposal) => {
         try {
             const validAppliances = editAppliances.filter(a => a.watts > 0);
             if (validAppliances.length === 0) return alert('Add at least one appliance with wattage > 0.');
-            const phaseVal = editPhase === '3-phase' ? '3-phase' : 'single';
-            // Keep the proposal's original system type and site when recalculating
-            const prevSize = proposal?.analysis_json?.systemSize || {};
-            const size = calculateSystemSize(validAppliances, editOutageHours, phaseVal, constants, { systemType: prevSize.systemType, site: prevSize.site });
-            const money = calculateFinancials(size, { outageHoursPerDay: editOutageHours }, constants);
-            const hourlyResult = calculateHourlyEnergy(size, size.totalDailyEnergyWh, 'residential', validAppliances, constants);
+            const aj = proposal?.analysis_json || {};
+            const prevSize = aj.systemSize || {};
+            const cfg = aj.config || {};
+            const currency = aj.currency || aj.quote?.currency || 'ETB';
+            const hours = editOutageHours;
+            const phase = editPhase;
+            const systemType = prevSize.systemType || cfg.systemType || 'solar';
+            const offGrid = systemType === 'solar' && !!(prevSize.offGrid || cfg.offGrid);
+            const site = systemType === 'solar' ? (cfg.site || prevSize.site || null) : null;
+            const measuredPeakW = cfg.measuredPeakW || prevSize.measuredPeakW || null;
+            const days = cfg.outageDaysPerWeek ?? 7;
+            const userType = cfg.userType || (proposal?.analysis_json?.config?.userType) || 'residential';
+            const localPrices = cfg.localPrices || {};
+            const priced = localizeConstants(constants, {
+                currency, etbPerUsd: Number(exchangeRate?.rate_sell) || constants.ETB_PER_USD,
+                fuelPriceUsd: Number(localPrices.fuelUsd) || null, gridPriceUsd: Number(localPrices.gridUsd) || null,
+                countryCode: site?.countryCode
+            });
+            const size = calculateSystemSize(validAppliances, hours, phase, priced, { systemType, site, measuredPeakW, offGrid });
+            const monthlyBill = currency === 'USD' ? Number(localPrices.billUsd) || 0 : 0;
+            const money = calculateFinancials(size, { outageHoursPerDay: hours, outageDaysPerWeek: days, userType, monthlyBill }, priced);
+            const hourlyResult = calculateHourlyEnergy(size, size.totalDailyEnergyWh, userType, validAppliances, priced,
+                cfg.outagePatternKnown ? { outageStartHour: cfg.outageStartHour, outageHours: hours } : {});
 
+            // Same quote number with a revision suffix, new date and validity, today's prices
+            const issuedAt = new Date();
+            const base = String(aj.quote?.number || `CRS-${issuedAt.toISOString().slice(2, 10).replace(/-/g, '')}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`);
+            const m = base.match(/^(.*)-R(\d+)$/);
+            const number = m ? `${m[1]}-R${Number(m[2]) + 1}` : `${base}-R1`;
             const updatedJson = {
+                ...aj,
                 systemSize: size,
                 financials: money,
                 comparisonData: money.comparisonData,
                 hourlyData: hourlyResult?.data || [],
                 hourlyNote: hourlyResult?.note || '',
-                config: {
-                    appliances: validAppliances,
-                    outageHours: editOutageHours,
-                    phase: phaseVal,
-                    userType: proposal.analysis_json?.config?.userType || 'residential'
+                hourlySummary: hourlyResult?.summary,
+                currency,
+                pricedConstants: priced,
+                config: { ...cfg, appliances: validAppliances, outageHours: hours, phase, systemType, offGrid, userType, measuredPeakW },
+                quote: {
+                    number,
+                    issuedAt: issuedAt.toISOString(),
+                    validUntil: new Date(issuedAt.getTime() + (constants.QUOTE_VALID_DAYS || 14) * 86400000).toISOString(),
+                    currency,
+                    etbPerUsd: priced.CONVERSION_RATE_ETB_PER_USD || null,
+                    repricedFrom: aj.quote?.number || null,
+                    settings: priced
                 }
             };
 
@@ -368,7 +405,7 @@ https://crs-worldwide.com
             if (error) throw error;
             setEditingProposal(null);
             fetchLeads();
-            alert('Proposal recalculated and saved.');
+            alert(`Proposal recalculated with today's prices and saved as quote ${number}.`);
         } catch (err) {
             console.error('Error recalculating proposal:', err);
             alert('Failed to recalculate: ' + err.message);
@@ -892,6 +929,19 @@ https://crs-worldwide.com
                                                                 )}
                                                             </div>
 
+                                                            {(() => {
+                                                                const chk = checkQuotePrices(lead.proposals[0].analysis_json, constants);
+                                                                if (chk.status !== 'defaults' && chk.status !== 'changed') return null;
+                                                                const when = lead.proposals[0].analysis_json?.quote?.issuedAt ? new Date(lead.proposals[0].analysis_json.quote.issuedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : 'when it was made';
+                                                                return (
+                                                                    <div role="alert" style={{ background: chk.status === 'defaults' ? '#FBEAEA' : '#FDF5E4', color: chk.status === 'defaults' ? '#A9161F' : '#6B4600', border: `1px solid ${chk.status === 'defaults' ? '#F1C4C6' : '#F2DDA8'}`, borderRadius: 8, padding: '10px 12px', fontSize: 14, marginBottom: 12 }}>
+                                                                        {chk.status === 'defaults'
+                                                                            ? <><strong>Priced with the app&rsquo;s built-in default prices,</strong> not your Cost Engine prices. Press &ldquo;Edit Equipment &amp; Recalculate&rdquo;, then &ldquo;Recalculate &amp; Save&rdquo; before sending this report.</>
+                                                                            : <><strong>Prices have changed since this quote ({when}).</strong> Press &ldquo;Edit Equipment &amp; Recalculate&rdquo;, then &ldquo;Recalculate &amp; Save&rdquo; to use today&rsquo;s prices.</>}
+                                                                    </div>
+                                                                );
+                                                            })()}
+
                                                             {/* Current System Values - always shown */}
                                                             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '1rem', marginBottom: editingProposal === lead.proposals[0].id ? '1.5rem' : 0 }}>
                                                                 <div>
@@ -928,8 +978,9 @@ https://crs-worldwide.com
                                                                         <div>
                                                                             <label style={{ fontSize: '0.7rem', color: '#5B6B70', textTransform: 'uppercase' }}>Phase</label>
                                                                             <select className="input-field" value={editPhase} onChange={e => setEditPhase(e.target.value)} style={{ padding: '0.4rem 0.5rem', fontSize: '0.85rem' }}>
-                                                                                <option value="single" style={{ background: '#FFFFFF', color: '#14212B' }}>Single Phase</option>
-                                                                                <option value="3-phase" style={{ background: '#FFFFFF', color: '#14212B' }}>3-Phase</option>
+                                                                                <option value="unknown">Not known (priced as single phase)</option>
+                                                                                <option value="1-phase">Single phase</option>
+                                                                                <option value="3-phase">Three phase</option>
                                                                             </select>
                                                                         </div>
                                                                     </div>

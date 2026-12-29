@@ -86,7 +86,15 @@ const Chevron = () => (
     <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#14212B" strokeWidth="2"><path d="m6 9 6 6 6-6" /></svg>
 );
 
-const GuidedCalculator = ({ userType, appliances, setAppliances, outageHours, setOutageHours, phase, setPhase, systemType = 'solar', setSystemType, site, setSite, defaultPsh, outageDaysPerWeek = 7, setOutageDaysPerWeek, outageStartHour = 18, setOutageStartHour, outagePatternKnown = false, setOutagePatternKnown, currency = 'ETB', localPrices = {}, setLocalPrices, intlDefaults = {}, applianceCatalog, isLoadingCatalog, onCalculate, onBack, renderHeader, startLabel, onPresetChange }) => {
+// Quotes are priced only once CRS's current prices have loaded
+const PricesNote = ({ status, onRetry }) => {
+    if (status === 'ok') return null;
+    return status === 'failed'
+        ? <p className="rd-note warn" role="alert" style={{ marginTop: 10 }}>Couldn&rsquo;t load CRS&rsquo;s current prices, so no quote can be made yet. Check the internet connection, then <button type="button" className="link" onClick={onRetry}>try again</button>.</p>
+        : <p className="muted small" role="status" style={{ marginTop: 8 }}>Loading CRS&rsquo;s current prices&hellip;</p>;
+};
+
+const GuidedCalculator = ({ userType, appliances, setAppliances, outageHours, setOutageHours, phase, setPhase, systemType = 'solar', setSystemType, site, setSite, defaultPsh, outageDaysPerWeek = 7, setOutageDaysPerWeek, outageStartHour = 18, setOutageStartHour, outagePatternKnown = false, setOutagePatternKnown, currency = 'ETB', localPrices = {}, setLocalPrices, intlDefaults = {}, applianceCatalog, isLoadingCatalog, onCalculate, pricesStatus = 'ok', onRetryPrices, onBack, renderHeader, startLabel, onPresetChange }) => {
     const [currentStep, setCurrentStep] = useState(1);
     const [pickerOpen, setPickerOpen] = useState(false);
     const [pickerQuery, setPickerQuery] = useState('');
@@ -191,7 +199,8 @@ const GuidedCalculator = ({ userType, appliances, setAppliances, outageHours, se
                 <div className="rd-kv"><dt>Place</dt><dd>{placeName}</dd></div>
                 <div className="rd-kv"><dt>Charging</dt><dd>{systemType === 'battery_only' ? 'Grid only' : 'Solar'}</dd></div>
             </dl>
-            <button className="rd-btn primary block" onClick={onCalculate} disabled={!canContinue || !(outageHours > 0)}>See my system</button>
+            <button className="rd-btn primary block" onClick={onCalculate} disabled={!canContinue || !(outageHours > 0) || pricesStatus !== 'ok'}>{pricesStatus === 'loading' ? 'Loading prices…' : 'See my system'}</button>
+            <PricesNote status={pricesStatus} onRetry={onRetryPrices} />
             <div style={{ textAlign: 'center', marginTop: 12 }}><button className="rd-textbtn" onClick={() => goStep(1)}>Back to appliances</button></div>
         </>
     );
@@ -414,7 +423,8 @@ const GuidedCalculator = ({ userType, appliances, setAppliances, outageHours, se
                 ) : (
                     <>
                         <div className="stats"><span><strong>{outageHours} h</strong> outages</span><span>{placeName}</span><span>{systemType === 'battery_only' ? 'Battery only' : 'Solar + battery'}</span></div>
-                        <button className="rd-btn primary block" onClick={onCalculate} disabled={!canContinue}>See my system</button>
+                        <button className="rd-btn primary block" onClick={onCalculate} disabled={!canContinue || pricesStatus !== 'ok'}>{pricesStatus === 'loading' ? 'Loading prices…' : 'See my system'}</button>
+                        <PricesNote status={pricesStatus} onRetry={onRetryPrices} />
                     </>
                 )}
             </div>

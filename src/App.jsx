@@ -73,27 +73,39 @@ function App() {
     // Pricing & engineering settings are shared by everyone and stored in Supabase
     // (table app_settings, row id 'constants'). Defaults fill any missing keys.
     const [constants, setConstants] = useState(DEFAULT_CONSTANTS);
+    // Quotes may only be priced with the shared settings: 'loading' | 'ok' | 'failed'.
+    // (Before Dec 2026 a slow or failed load silently priced quotes with the built-in defaults.)
+    const [settingsStatus, setSettingsStatus] = useState('loading');
+    const [settingsUpdatedAt, setSettingsUpdatedAt] = useState(null);
 
-    useEffect(() => {
-        // Older versions kept admin edits only in that admin's browser (localStorage).
-        // Use them here until shared settings exist, so the admin can save them for everyone.
-        let legacy = null;
-        try { legacy = JSON.parse(localStorage.getItem('crs_constants') || 'null'); } catch (e) { legacy = null; }
-
-        const loadSettings = async () => {
-            const { data, error } = await supabase.from('app_settings').select('value').eq('id', 'constants').maybeSingle();
-            if (!error && data?.value) {
-                setConstants({ ...DEFAULT_CONSTANTS, ...migrateSettings(data.value) });
-                return;
+    const loadSettings = React.useCallback(async () => {
+        setSettingsStatus('loading');
+        for (let attempt = 0; attempt < 4; attempt++) {
+            if (attempt > 0) await new Promise(r => setTimeout(r, 1500 * attempt));
+            try {
+                const { data, error } = await supabase.from('app_settings').select('value, updated_at').eq('id', 'constants').maybeSingle();
+                if (error) throw error;
+                if (data?.value) setConstants({ ...DEFAULT_CONSTANTS, ...migrateSettings(data.value) });
+                setSettingsUpdatedAt(data?.updated_at || null);
+                setSettingsStatus('ok');
+                return true;
+            } catch (err) {
+                console.warn(`Could not load shared settings (attempt ${attempt + 1}):`, err?.message || err);
             }
-            if (error) console.warn('Could not load shared settings:', error.message);
-            if (legacy) setConstants({ ...DEFAULT_CONSTANTS, ...migrateSettings(legacy) });
-        };
-        loadSettings();
+        }
+        setSettingsStatus('failed');
+        return false;
     }, []);
+    useEffect(() => { loadSettings(); }, [loadSettings]);
 
     // Called by the Admin panel. Saves for everyone, then updates this session.
     const handleUpdateConstants = async (newConstants) => {
+        if (settingsStatus !== 'ok') {
+            // The admin screen would be showing the built-in defaults: saving would overwrite the real prices
+            alert('The current settings have not loaded yet, so nothing was saved. Check the connection and try again.');
+            loadSettings();
+            return false;
+        }
         const merged = { ...DEFAULT_CONSTANTS, ...newConstants };
         const { error } = await supabase.from('app_settings').upsert({
             id: 'constants',
@@ -106,6 +118,8 @@ function App() {
             return false;
         }
         setConstants(merged);
+        setSettingsUpdatedAt(new Date().toISOString());
+        setSettingsStatus('ok');
         try { localStorage.removeItem('crs_constants'); } catch (e) { /* ignore */ }
         return true;
     };
@@ -219,6 +233,11 @@ function App() {
     // Calculation Handler
     // Runs the engine. `override` lets the results page try another outage duration (packages).
     const handleCalculate = (override = {}) => {
+        if (settingsStatus !== 'ok') {
+            // Never price a quote with the built-in default prices
+            if (settingsStatus === 'failed') loadSettings();
+            return;
+        }
         try {
             const hours = override.outageHours ?? outageHours;
             const offGrid = systemType === 'solar' && !!override.offGrid; // chosen from the packages on the results page
@@ -273,6 +292,7 @@ function App() {
                     validUntil: validUntil.toISOString(),
                     currency,
                     etbPerUsd: priced.CONVERSION_RATE_ETB_PER_USD || null,
+                    pricesUpdatedAt: settingsUpdatedAt,
                     settings: priced
                 }
             });
@@ -649,6 +669,8 @@ function App() {
                             applianceCatalog={applianceCatalog}
                             isLoadingCatalog={isLoadingCatalog}
                             onCalculate={() => handleCalculate()}
+                            pricesStatus={settingsStatus}
+                            onRetryPrices={loadSettings}
                             onBack={() => setStep(0)}
                         />
                     )}
