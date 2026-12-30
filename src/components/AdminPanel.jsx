@@ -639,7 +639,7 @@ https://crs-worldwide.com
                 {/* Header */}
                 <div style={{ padding: '1.5rem', borderBottom: '1px solid #DCE3E1', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <h2 style={{ fontSize: '1.25rem', fontWeight: 600, color: '#14212B', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                        <Settings size={20} /> Admin Dashboard
+                        <img src="/images/crs-mark.svg" alt="" width="26" height="26" /> Admin Dashboard
                     </h2>
                     <div className="admin-header-actions" style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
                         {currentUser && (

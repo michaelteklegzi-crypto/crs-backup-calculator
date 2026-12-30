@@ -67,7 +67,7 @@ const PDFReportTemplate = ({ reportId, systemSize, financials, hourlyData, clien
                 {/* Header */}
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', paddingBottom: 22, marginBottom: 26, borderBottom: `2px solid ${C.ink}` }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 18 }}>
-                        <img src="/images/crs_logo.png" alt="CRS Logo" style={{ height: 52 }} />
+                        <img src="/images/crs-logo-report.png" alt="CRS" style={{ height: 40, width: 110 }} />
                         <div>
                             <div style={{ fontSize: 14, color: C.muted, fontWeight: 600 }}>Climate Resilience Solutions (CRS)</div>
                             <h1 style={{ margin: '2px 0 0', fontSize: 28, fontWeight: 780, lineHeight: 1.1, color: C.ink, ...WIDE }}>
