@@ -43,8 +43,9 @@
 .rd-header-in { height: 72px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .rd-brand { display: flex; align-items: center; gap: 12px; background: none; border: 0; padding: 0; cursor: pointer; color: var(--ink); font-weight: 600; }
 .rd-header.dark .rd-brand { color: #fff; }
-.rd-brand img { height: 40px; width: auto; }
-.rd-header.dark .rd-brand-logo { background: #fff; border-radius: 8px; padding: 4px 6px; display: flex; }
+.rd-brand img { height: 30px; width: auto; display: block; }
+.rd-brand .name { padding-left: 12px; border-left: 1px solid var(--line-strong); line-height: 1.2; }
+.rd-header.dark .rd-brand .name { border-left-color: rgba(255,255,255,.35); }
 .rd-header.dark .rd-brand img { height: 30px; }
 .rd-nav { display: flex; align-items: center; gap: 22px; font-size: 15px; }
 .rd-nav button.link { background: none; border: 0; padding: 6px 0; cursor: pointer; font-weight: 500; color: var(--ink); }
@@ -335,7 +336,7 @@
   .rd { font-size: 16px; }
   .rd-wrap { padding: 0 16px; }
   .rd-header-in { height: 60px; }
-  .rd-brand img { height: 32px; }
+  .rd-brand img { height: 26px; }
   .rd-brand .name { font-size: 15px; }
   .rd-brand .name { display: none; }
   .rd .rd-help-q { display: inline-flex; width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line); align-items: center; justify-content: center; font-weight: 700; }

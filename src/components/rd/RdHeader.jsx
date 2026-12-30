@@ -12,7 +12,7 @@ const RdHeader = ({ dark = false, step = 0, onHome, onHelp, onAbout, onStaff, ri
         <header className={`rd-header${dark ? ' dark' : ''}`}>
             <div className="rd-wrap rd-header-in">
                 <button className="rd-brand" onClick={onHome} aria-label="CRS backup power calculator, start again">
-                    <span className="rd-brand-logo"><img src="/images/crs_logo.png" alt="" /></span>
+                    <span className="rd-brand-logo"><img src={dark ? '/images/crs-logo-white.svg' : '/images/crs-logo.svg'} alt="" width="83" height="30" /></span>
                     <span className="name">Backup power calculator</span>
                 </button>
                 {step > 0 ? (
