@@ -1,4 +1,5 @@
 import React from 'react';
+import PdfWatermark from './PdfWatermark';
 import { runFullEngineeringAnalysis } from '../utils/fieldLogic';
 
 const FieldAuditReportTemplate = ({ reportId, siteData }) => {
@@ -46,6 +47,7 @@ const FieldAuditReportTemplate = ({ reportId, siteData }) => {
         <div id={reportId}>
             {/* ─── PAGE 1 ─── */}
             <div className="pdf-page" style={pageStyle}>
+                <PdfWatermark />
             {/* ═══ 1. HEADER ═══ */}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: `3px solid ${c.primary}`, paddingBottom: '16px', marginBottom: '24px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
@@ -177,6 +179,7 @@ const FieldAuditReportTemplate = ({ reportId, siteData }) => {
 
             {/* ─── PAGE 2 ─── */}
             <div className="pdf-page" style={pageStyle}>
+                <PdfWatermark />
 
             {/* ═══ 6. LOAD CLASSIFICATION ═══ */}
             <div style={{ marginBottom: '22px' }}>
@@ -253,6 +256,7 @@ const FieldAuditReportTemplate = ({ reportId, siteData }) => {
 
             {/* ─── PAGE 3 ─── */}
             <div className="pdf-page" style={pageStyle}>
+                <PdfWatermark />
 
             {/* ═══ 10. ASSUMPTIONS ═══ */}
             <div style={{ marginBottom: '22px' }}>

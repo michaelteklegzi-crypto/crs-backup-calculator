@@ -1,4 +1,5 @@
 import React from 'react';
+import PdfWatermark from './PdfWatermark';
 import { ComposedChart, Area, Line, XAxis, YAxis, CartesianGrid, Legend } from 'recharts';
 import { phaseFootnote } from '../utils/logic';
 
@@ -64,6 +65,7 @@ const PDFReportTemplate = ({ reportId, systemSize, financials, hourlyData, clien
         <div id={reportId}>
             {/* ─── PAGE 1 ─── */}
             <div className="pdf-page" style={pageStyle}>
+                <PdfWatermark />
                 {/* Header */}
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', paddingBottom: 22, marginBottom: 26, borderBottom: `2px solid ${C.ink}` }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 18 }}>
@@ -195,6 +197,7 @@ const PDFReportTemplate = ({ reportId, systemSize, financials, hourlyData, clien
 
             {/* ─── PAGE 2 ─── */}
             <div className="pdf-page" style={pageStyle}>
+                <PdfWatermark />
                 <h2 style={{ ...h2, fontSize: 24 }}>How the system runs a day</h2>
                 <p style={{ fontSize: 14, color: C.ink2, lineHeight: 1.7, margin: '0 0 10px', maxWidth: 820 }}>
                     During daylight hours, the PV array simultaneously powers active facility loads and charges the battery storage system.
