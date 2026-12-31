@@ -4,7 +4,6 @@ import { supabase } from '../utils/supabaseClient';
 import { runCostEngine, fetchExchangeRate } from '../utils/costEngine';
 import { calculateSystemSize, calculateFinancials, calculateHourlyEnergy, localizeConstants } from '../utils/logic';
 import { checkQuotePrices } from '../utils/quotePrices';
-import PremiumResults from './PremiumResults';
 import PDFReportTemplate from './PDFReportTemplate';
 import { generatePDFReport } from '../utils/pdfExport';
 import FieldAuditModule from './FieldAuditModule';
@@ -1033,7 +1032,7 @@ https://crs-worldwide.com
                                                                 className="btn-primary"
                                                                 style={{ padding: '0.75rem 1.5rem', background: 'transparent', color: 'var(--color-primary)', border: '1px solid var(--color-primary)' }}
                                                             >
-                                                                Preview Report Dashboard
+                                                                Preview report
                                                             </button>
                                                             <button
                                                                 onClick={(e) => { e.stopPropagation(); handleSendReport(lead); }}
@@ -1454,24 +1453,33 @@ https://crs-worldwide.com
                             <button onClick={() => setPreviewReportLead(null)} className="btn-icon-only"><X size={24} color="#14212B" /></button>
                         </div>
                     </div>
-                    <div style={{ padding: '2rem 0' }}>
-                        <div className="rd" style={{ minHeight: 0, borderRadius: 12 }}>
-                        <PremiumResults
-                            systemSize={previewReportLead.proposals[0].analysis_json.systemSize}
-                            financials={previewReportLead.proposals[0].analysis_json.financials}
-                            comparisonData={previewReportLead.proposals[0].analysis_json.comparisonData}
-                            hourlyData={previewReportLead.proposals[0].analysis_json.hourlyData}
-                            hourlyNote={previewReportLead.proposals[0].analysis_json.hourlyNote}
-                            onOpenAdvisory={() => {}}
-                            onFinance={() => {}}
-                            userType={previewReportLead.source}
-                            outageHours={previewReportLead.proposals[0].analysis_json.config?.outageHours || 4}
-                            constants={constants}
-                            hourlySummary={previewReportLead.proposals[0].analysis_json.hourlySummary}
-                            currency={previewReportLead.proposals[0].analysis_json.currency || 'ETB'}
-                        />
-                        </div>
-                    </div>
+                    {/* The real report pages, exactly as they will be sent, scaled to the screen */}
+                    {(() => {
+                        const lead = previewReportLead;
+                        const aj = lead.proposals[0].analysis_json;
+                        const scale = Math.min(1, (window.innerWidth - 32) / 1000);
+                        return (
+                            <div style={{ padding: '1.5rem 0 3rem' }}>
+                                <div style={{ width: 1000 * scale, height: (2 * 1414 + 24) * scale, margin: '0 auto', overflow: 'hidden' }}>
+                                    <div className="rpt-preview" style={{ width: 1000, transform: `scale(${scale})`, transformOrigin: 'top left' }}>
+                                        <PDFReportTemplate
+                                            reportId={`admin-pdf-preview-${lead.id}`}
+                                            systemSize={aj.systemSize}
+                                            financials={aj.financials}
+                                            hourlyData={aj.hourlyData}
+                                            clientName={lead.name}
+                                            userType={lead.source}
+                                            outageHours={aj.config?.outageHours || 4}
+                                            quote={aj.quote}
+                                            currency={aj.currency}
+                                            config={aj.config}
+                                            includeFinance={scopeFor(lead) !== 'technical'}
+                                        />
+                                    </div>
+                                </div>
+                            </div>
+                        );
+                    })()}
                 </div>
             )}
 

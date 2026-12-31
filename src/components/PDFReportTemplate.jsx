@@ -130,7 +130,7 @@ const PDFReportTemplate = ({ reportId, systemSize, financials, hourlyData, clien
                         <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 24, padding: '4px 0 22px', borderBottom: `1px solid ${C.line}`, marginBottom: 22 }}>
                             <div>
                                 <div style={{ fontSize: 14, color: C.muted }}>Installed price: estimated total system cost</div>
-                                {phaseNote && <div style={{ ...fine, marginTop: 2 }}>* Assumes a single-phase grid connection. See the note on page 2.</div>}
+                                {phaseNote && <div style={{ ...fine, marginTop: 4, maxWidth: 560 }}>* {phaseNote}</div>}
                             </div>
                             <div style={{ fontSize: 40, fontWeight: 790, lineHeight: 1.1, whiteSpace: 'nowrap', ...WIDE }}>{formatCurrency(capexSolar)}{phaseNote ? '*' : ''}</div>
                         </div>
@@ -188,6 +188,14 @@ const PDFReportTemplate = ({ reportId, systemSize, financials, hourlyData, clien
                         </ul>
                     </div>
                 </div>
+
+                {!includeFinance && (
+                    <div style={{ ...fine, marginTop: 28, padding: '14px 16px', borderLeft: `4px solid ${C.red}`, background: C.paper, borderRadius: 6 }}>
+                        <strong style={{ color: C.ink }}>This is an estimate.</strong> The system above is sized from the appliances and hours provided, not from measurements at the site.
+                        For a realistic design and a priced quote, contact CRS to arrange a site visit and physical load measurement: info@crs-worldwide.com, crs-worldwide.com.
+                        {phaseNote && <><br /><strong style={{ color: C.ink }}>Grid connection:</strong> {phaseNote}</>}
+                    </div>
+                )}
 
                 <div style={{ position: 'absolute', bottom: 40, left: 56, right: 56, display: 'flex', justifyContent: 'space-between', fontSize: 12, color: C.muted, borderTop: `1px solid ${C.line}`, paddingTop: 12 }}>
                     <div>info@crs-worldwide.com, crs-worldwide.com</div>
@@ -252,21 +260,9 @@ const PDFReportTemplate = ({ reportId, systemSize, financials, hourlyData, clien
                     </div>
                 </div>
 
-                {/* Design basis and notes */}
+                {/* Disclaimer only: the technical basis is set out on page 1 */}
                 <div style={{ position: 'absolute', bottom: 40, left: 56, right: 56 }}>
                     <div style={{ ...fine, background: C.paper, padding: '16px 18px', borderRadius: 10, marginBottom: 14 }}>
-                        <strong style={{ color: C.ink }}>Design basis:</strong>{' '}
-                        {systemSize?.systemType === 'battery_only' ? 'Battery-only system charged from the grid' : `Solar + battery; ${systemSize?.site?.name || 'Ethiopian average'} at ${systemSize?.site?.designPsh ?? systemSize?.site?.annualPsh ?? 5.5} sun h/day (NASA POWER)`}
-                        {`; ${outageHours} h outages${config?.outageDaysPerWeek ? `, ${config.outageDaysPerWeek} days/week` : ''}`}
-                        {systemSize?.pvEfficiency ? `; PV system efficiency ${Math.round(systemSize.pvEfficiency * 100)}%` : ''}
-                        {quote?.settings && includeFinance ? `; battery sized at ${Math.round((quote.settings.BATTERY_EOL_CAPACITY ?? 0.8) * 100)}% end-of-life capacity, DoD ${Math.round((quote.settings.DEPTH_OF_DISCHARGE ?? 0.9) * 100)}%; diesel ${Number(quote.settings.FUEL_PRICE_PER_LITER).toFixed(2)} ${quote.currency || 'ETB'}/L; grid ${Number(quote.settings.GRID_PRICE_PER_KWH).toFixed(2)} ${quote.currency || 'ETB'}/kWh${quote.currency === 'USD' && quote.etbPerUsd ? `; equipment converted at ${quote.etbPerUsd} ETB/USD (CBE rate incl. hedge)` : ''}` : ''}.
-                        {quote?.settings && !includeFinance ? ` Battery sized at ${Math.round((quote.settings.BATTERY_EOL_CAPACITY ?? 0.8) * 100)}% end-of-life capacity, DoD ${Math.round((quote.settings.DEPTH_OF_DISCHARGE ?? 0.9) * 100)}%. This technical report does not include prices; a priced quote is available on request.` : ''}
-                        {includeFinance && quote?.validUntil ? ` Prices depend on the exchange rate and are valid until ${fmtDate(quote.validUntil)}.` : ''}
-                        {phaseNote && <><br /><br /><strong style={{ color: C.ink }}>{includeFinance ? '* ' : ''}Grid connection:</strong> {phaseNote}</>}
-                        {includeFinance && bill && <><br /><br /><strong style={{ color: C.ink }}>Electricity bill:</strong> {bill.source === 'bill'
-                            ? `Based on the customer's bill of ${formatCurrency(bill.monthlyBill)} a month, raised to ${formatCurrency(bill.adjustedMonthlyBill)} for about ${bill.avgOutageHours} hours of blackout a day, giving ${bill.pricePerKwh} per kWh.`
-                            : `Price ${bill.pricePerKwh} per kWh${bill.priceSource ? ` (${bill.priceSource})` : ''}.`} Prices assumed to rise {bill.priceRisePercent}% a year. The bill today is {formatCurrency(bill.billTodayYearly)} a year; with this system, {formatCurrency(bill.billWithYearly)}.</>}
-                        <br /><br />
                         <strong style={{ color: C.ink }}>Disclaimer:</strong> System performance projections are based on modeled load assumptions,
                         irradiation estimates, inverter efficiency factors, and simulated operating conditions. Actual field performance may vary depending
                         on weather patterns, real-time load behavior, equipment configuration, installation quality, and operational practices.
