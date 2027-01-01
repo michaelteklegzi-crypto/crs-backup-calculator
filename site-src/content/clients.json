@@ -1,5 +1,6 @@
 [
   { "name": "Bank of Abyssinia", "logo": "bank-of-abyssinia.webp", "width": 72, "height": 72, "showName": true },
   { "name": "Anbesa Bank", "logo": "anbesa-bank.webp", "width": 236, "height": 60 },
-  { "name": "Bunna Bank", "logo": "bunna-bank.webp", "width": 183, "height": 64 }
+  { "name": "Bunna Bank", "logo": "bunna-bank.webp", "width": 183, "height": 64 },
+  { "name": "Berhan Bank", "logo": "berhan-bank.webp", "width": 154, "height": 64 }
 ]
