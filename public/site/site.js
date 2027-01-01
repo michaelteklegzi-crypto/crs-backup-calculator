@@ -42,6 +42,32 @@ if (arc) {
   }
 }
 
+// Home page estimator: sizes were worked out by the calculator's engine when the site was built
+const estData = document.getElementById('est-data');
+if (estData) {
+  const data = JSON.parse(estData.textContent);
+  const building = document.getElementById('est-building');
+  const show = () => {
+    const [g, i] = building.value.split('-').map(Number);
+    const p = data[g][i];
+    const [battery, inverter, solar] = p.sizes[document.querySelector('[name=est-hours]:checked').value];
+    document.getElementById('est-battery').textContent = battery;
+    document.getElementById('est-inverter').textContent = inverter;
+    document.getElementById('est-solar').textContent = solar;
+    document.getElementById('est-loads').textContent = p.loads.join(', ');
+  };
+  document.getElementById('estimate').addEventListener('change', show);
+  show();
+}
+
+// Links such as /contact?about=solar-pumps choose the subject for the visitor
+const interest = document.getElementById('f-interest');
+if (interest) {
+  const about = new URLSearchParams(location.search).get('about');
+  const match = [...interest.options].find((o) => about && o.dataset.key === about);
+  if (match) match.selected = true;
+}
+
 // Contact form: saved as a lead in the admin portal
 const SUPABASE_URL = 'https://sgujhtscljahoagparmc.supabase.co';
 const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNndWpodHNjbGphaG9hZ3Bhcm1jIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcxMTg4NTIsImV4cCI6MjA5MjY5NDg1Mn0.H_uFMPX_ZYpeLkZ0CF2ZUKQL5yXVG7QmCtNCuYqaLMA';
@@ -80,12 +106,12 @@ if (form) {
       if (!res.ok) throw new Error(String(res.status));
       form.reset();
       status.classList.add('ok');
-      status.textContent = 'Message sent. Our team will get back to you soon.';
-      button.textContent = 'Message sent';
+      status.textContent = 'Request sent. Our team will get back to you soon.';
+      button.textContent = 'Request sent';
     } catch {
       status.classList.add('err');
-      status.innerHTML = 'The message could not be sent. Check your connection and try again, or email <a href="mailto:info@crs-worldwide.com">info@crs-worldwide.com</a>.';
-      button.disabled = false; button.textContent = 'Send message';
+      status.innerHTML = 'Your request could not be sent. Check your connection and try again, or call or email us at <a href="mailto:info@crs-worldwide.com">info@crs-worldwide.com</a>.';
+      button.disabled = false; button.textContent = 'Send request';
     }
   });
 }
