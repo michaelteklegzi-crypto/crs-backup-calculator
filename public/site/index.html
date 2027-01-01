@@ -3,118 +3,152 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Climate Resilient Solutions | Solar and battery power for Ethiopia</title>
+<title>Solar and battery backup power in Ethiopia | Climate Resilient Solutions</title>
 <meta name="description" content="Solar panels, battery backup, mini-grids, solar water pumps and hydroponic fodder for Ethiopian homes, businesses and farms.">
-<meta property="og:title" content="Climate Resilient Solutions | Solar and battery power for Ethiopia">
+<link rel="canonical" href="https://crs-worldwide.com/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://crs-worldwide.com/">
+<meta property="og:title" content="Solar and battery backup power in Ethiopia | Climate Resilient Solutions">
 <meta property="og:description" content="Solar panels, battery backup, mini-grids, solar water pumps and hydroponic fodder for Ethiopian homes, businesses and farms.">
-<meta property="og:image" content="/site/img/battery-unit.webp">
-<link rel="icon" href="/site/img/crs-logo.webp">
+<meta property="og:image" content="https://crs-worldwide.com/site/img/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#10262b">
+<link rel="icon" href="/images/crs-mark.svg" type="image/svg+xml">
+<link rel="icon" href="/images/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="/images/apple-touch-icon.png">
 <link rel="preload" href="/site/fonts/archivo-var.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/site/site.css">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Organization","name":"Climate Resilient Solutions","alternateName":"CRS","url":"https://crs-worldwide.com","logo":"https://crs-worldwide.com/images/crs-logo-report.png","email":"info@crs-worldwide.com","telephone":["+251 947 359 022","+251 944 023 171","+251 913 666 132"],"address":{"@type":"PostalAddress","addressLocality":"Addis Ababa","addressCountry":"ET"}}</script>
 </head>
 <body>
+<a class="skip" href="#main">Skip to content</a>
 <header class="site-header">
   <div class="wrap">
-    <a class="brand" href="/" aria-label="Climate Resilient Solutions home"><img src="/site/img/crs-logo.webp" alt="CRS, Climate Resilient Solutions" width="62" height="44"></a>
+    <a class="brand" href="/" aria-label="Climate Resilient Solutions, home"><img src="/images/crs-logo.svg" alt="CRS" width="99" height="36"><span>Climate Resilient<br>Solutions</span></a>
     <button class="menu-btn" aria-expanded="false" aria-controls="nav">Menu</button>
     <nav class="nav" id="nav" aria-label="Main">
-      <a href="/" aria-current="page">Home</a>
       <a href="/solutions">Solutions</a>
-      <a href="/about">About and contact</a>
-      <a class="btn btn-primary" href="/calculator">Backup calculator</a>
+      <a href="/backup-system">Backup system</a>
+      <a href="/partners">Partners</a>
+      <a href="/about">About</a>
+      <a href="/contact">Contact</a>
+      <a class="btn btn-primary" href="/calculator">Size your system</a>
     </nav>
   </div>
 </header>
-<main>
+<main id="main">
 <div class="hero">
+  <svg class="land" viewBox="0 0 1440 420" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+    <path fill="#b7cfcd" d="M0 420V236l70-14 34-58 96-4 22 44 92 16 40-88 30-22 118 4 26 72 78 30 84-10 32-92 60-26 92 8 30 84 96 34 62-16 26-62 104-6 28 54 110 20 110-22v246z"/>
+    <path fill="#86aaaa" d="M0 420V298l110-20 42-52 128-2 34 58 130 22 126-30 26-58 46-18 132 6 24 62 120 26 138-22 38-66 150 2 34 54 162 30v130z"/>
+    <path fill="#47767a" d="M0 420v-62c160-30 260-34 420-10s300 26 470-4 380-20 550 12v64z"/>
+    <path fill="#10262b" d="M0 420v-26c240-30 520-30 760-14s460 12 680-4v44z"/>
+  </svg>
   <div class="wrap hero-body">
     <div class="hero-copy">
-      <p id="sun-time" class="sun-time"></p>
-      <h1>Powering a greener tomorrow</h1>
-      <p class="lede">Solar and battery systems for Ethiopian homes, businesses and farms. Clean power that keeps running when the grid doesn’t.</p>
-      <div class="hero-actions">
-        <a class="btn btn-primary" href="/calculator">Size your backup system</a>
-        <a class="btn btn-ghost" href="/about#contact">Talk to our team</a>
-      </div>
+      <h1>Power that stays on when the grid goes off</h1>
+      <p class="lede">Solar and battery systems for Ethiopian homes, businesses and farms. Sized to your building and installed by CRS.</p>
+      <div class="actions"><a class="btn btn-primary" href="/contact">Request a quote</a><a class="btn btn-ghost" href="#estimate">See what you need</a></div>
     </div>
     <div class="hero-sky">
       <svg viewBox="0 0 600 520" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
         <path id="sun-arc" class="arc" d="M20 518 C 20 20, 580 20, 580 518"/>
         <path id="sun-done" class="arc-done" d="M20 518 C 20 20, 580 20, 580 518" style="stroke-dasharray:0 2000"/>
-        <text class="tick-label" x="34" y="506" text-anchor="start">06:00</text>
-        <text class="tick-label" x="566" y="506" text-anchor="end">18:00</text>
-        <g id="sun" transform="translate(20 518)"><circle class="sun-glow" r="26"/><circle class="sun-core" r="13"/></g>
+        <g id="sun" transform="translate(190 180)"><circle class="sun-glow" r="34"/><circle class="sun-core" r="19"/></g>
       </svg>
-      <img src="/site/img/battery-unit.webp" alt="CRS battery storage unit" width="260" height="390">
+      <p id="sun-time" class="sun-time"></p>
+      <img src="/site/img/battery-unit.webp" alt="The CRS All-in-One backup power cabinet" width="520" height="780" fetchpriority="high">
     </div>
   </div>
 </div>
+<section class="estimator" id="estimate">
+  <div class="wrap">
+    <div class="est-ask">
+      <h2>What would it take to keep your building on?</h2>
+      <div class="field"><label for="est-building">Your building</label>
+        <select id="est-building"><optgroup label="Homes"><option value="0-0">Studio apartment</option><option value="0-1">1-bedroom apartment</option><option value="0-2">2-bedroom apartment</option><option value="0-3" selected>3-bedroom villa</option><option value="0-4">4-bedroom villa</option><option value="0-5">Big villa (5+ bedrooms)</option></optgroup><optgroup label="Businesses"><option value="1-0">Small office</option><option value="1-1">Retail shop</option><option value="1-2">Coffee shop</option><option value="1-3">Restaurant</option><option value="1-4">Barbershop / beauty salon</option><option value="1-5">Clinic</option><option value="1-6">Pharmacy</option><option value="1-7">Mini-market / supermarket</option><option value="1-8">Printing &amp; internet café</option></optgroup></select></div>
+      <fieldset><legend>Each outage lasts about</legend><div class="pills"><label><input type="radio" name="est-hours" value="0"><span>2 hours</span></label><label><input type="radio" name="est-hours" value="1" checked><span>4 hours</span></label><label><input type="radio" name="est-hours" value="2"><span>8 hours</span></label><label><input type="radio" name="est-hours" value="3"><span>12 hours</span></label></div></fieldset>
+    </div>
+    <div class="est-answer" aria-live="polite">
+      <dl>
+        <div><dt>Battery</dt><dd><b id="est-battery">10</b> kWh</dd></div>
+        <div><dt>Inverter</dt><dd><b id="est-inverter">5</b> kW</dd></div>
+        <div><dt>Solar</dt><dd><b id="est-solar">3</b> kWp</dd></div>
+      </dl>
+      <p>Keeps on: <span id="est-loads">LED Bulbs, WiFi Router, Refrigerator, LCD TV, Water Pump, Electric Kettle</span></p>
+      <a class="btn btn-primary" href="/calculator">Adjust it and see the price</a>
+      <p class="small">A typical building of this type, sized by the CRS calculator with average Ethiopian sunshine. Your site will differ.</p>
+    </div>
+  </div>
+  <script type="application/json" id="est-data">[[{"label":"Studio apartment","loads":["LED Bulbs","WiFi Router","Refrigerator","LCD TV","Phone & Laptop Charging"],"sizes":[[5,5,3],[5,5,3],[5,5,3],[5,5,3]]},{"label":"1-bedroom apartment","loads":["LED Bulbs","WiFi Router","Refrigerator","LCD TV"],"sizes":[[5,5,3],[5,5,3],[5,5,3],[5,5,3]]},{"label":"2-bedroom apartment","loads":["LED Bulbs","WiFi Router","Refrigerator","LCD TV","Laptop","Washing Machine"],"sizes":[[5,5,3],[5,5,3],[5,5,3],[5,5,3]]},{"label":"3-bedroom villa","loads":["LED Bulbs","WiFi Router","Refrigerator","LCD TV","Water Pump","Electric Kettle"],"sizes":[[5,5,3],[10,5,3],[10,5,3],[10,5,3]]},{"label":"4-bedroom villa","loads":["LED Bulbs","WiFi Router","Refrigerator","Chest Freezer","LCD TV","Water Pump","Washing Machine","Electric Kettle","Security Camera System"],"sizes":[[10,5,3],[10,5,3],[10,5,3],[15,5,3]]},{"label":"Big villa (5+ bedrooms)","loads":["LED Bulbs","WiFi Router","Refrigerator","LCD TV","Water Pump","Electric Water Heater","Electric Oven","Washing Machine","Electric Kettle"],"sizes":[[25,10,5],[30,10,5],[30,10,5],[35,10,5]]}],[{"label":"Small office","loads":["Office Lighting","WiFi / Network","Laptop","Printer / Copier"],"sizes":[[5,5,3],[5,5,3],[10,5,3],[10,5,3]]},{"label":"Retail shop","loads":["Office Lighting","POS Terminal","Security Camera System"],"sizes":[[5,5,3],[5,5,3],[5,5,3],[10,5,3]]},{"label":"Coffee shop","loads":["Espresso Machine","Coffee Grinder","Commercial Fridge","Shop Lighting","POS Terminal","Blender","Sound System"],"sizes":[[20,10,6],[30,10,6],[35,10,6],[40,10,6]]},{"label":"Restaurant","loads":["Shop Lighting","Commercial Fridge","Chest Freezer","Microwave","Blender","Exhaust Fan","POS Terminal","WiFi / Network","Sound System"],"sizes":[[10,5,4.5],[15,5,4.5],[20,5,4.5],[25,5,4.5]]},{"label":"Barbershop / beauty salon","loads":["Shop Lighting","Hair Clipper","Hair Dryer","Hair Straightener","Ceiling Fan","LCD TV","Sound System"],"sizes":[[10,5,3],[10,5,3],[15,5,3],[15,5,3]]},{"label":"Clinic","loads":["Office Lighting","Vaccine Refrigerator","Laptop","Sterilizer / Autoclave","Examination Light","Nebulizer","Ceiling Fan","WiFi / Network","Printer / Copier"],"sizes":[[5,5,3],[10,5,3],[15,5,3],[15,5,3]]},{"label":"Pharmacy","loads":["Shop Lighting","Pharmacy Refrigerator","Air Conditioner (Split)","POS Terminal","Laptop","Security Camera System","WiFi / Network"],"sizes":[[5,5,3],[10,5,3],[15,5,3],[20,5,3]]},{"label":"Mini-market / supermarket","loads":["Shop Lighting","Display Fridge","Chest Freezer","POS Terminal","Security Camera System","WiFi / Network"],"sizes":[[5,5,6],[10,5,6],[20,5,6],[30,5,6]]},{"label":"Printing & internet café","loads":["Desktop Computer","Printer / Copier","Office Lighting","WiFi / Network","Ceiling Fan"],"sizes":[[10,5,4.5],[15,5,4.5],[25,5,4.5],[30,5,4.5]]}]]</script>
+</section>
+<section class="clients"><div class="wrap">
+  <h2>Our clients</h2>
+  <ul><li><img src="/site/img/clients/bank-of-abyssinia.webp" alt="" width="72" height="72"><span>Bank of Abyssinia</span></li><li><img src="/site/img/clients/anbesa-bank.webp" alt="Anbesa Bank" width="236" height="60"></li><li><img src="/site/img/clients/bunna-bank.webp" alt="Bunna Bank" width="183" height="64"></li></ul>
+</div></section>
+
+<section>
+  <div class="wrap product">
+    <div class="product-photo"><img src="/site/img/battery-unit-front.webp" alt="CRS All-in-One unit seen from the front, with its display panel" width="380" height="745" loading="lazy"></div>
+    <div>
+      <h2>Inverter, battery and controls in one cabinet</h2>
+      <p class="lede">The CRS All-in-One arrives assembled and factory-tested. There is no wiring between inverter and battery to do on site.</p>
+      <dl class="facts">
+        <div><dt>to switch sources</dt><dd>≤10 ms</dd></div>
+        <div><dt>battery, expandable</dt><dd>5–60 kWh</dd></div>
+        <div><dt>battery warranty</dt><dd>10 years</dd></div>
+        <div><dt>system warranty</dt><dd>5 years</dd></div>
+      </dl>
+      <a class="more" href="/backup-system">See the full specification</a>
+    </div>
+  </div>
+</section>
 
 <section class="band-mist">
-  <div class="wrap intro">
-    <h2>Reliable power changes what a community can do</h2>
-    <div>
-      <p>Many Ethiopian communities still lack reliable electricity, and that holds back education and economic growth. We set out to change it.</p>
-      <p style="font-size:1.0625rem;color:var(--body)">Climate Resilient Solutions supplies and installs photovoltaic panels, battery storage, solar irrigation pumps and hydroponic farming systems: practical renewable technology, sized for each site.</p>
-    </div>
-  </div>
-</section>
-
-<section>
   <div class="wrap">
     <h2>What we install</h2>
-    <div class="ledger">
-      <a class="row" href="/solutions#backup"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="7" y="6" width="18" height="22" rx="2"/><path d="M13 3h6v3h-6zM17 11l-4 7h5l-3 6"/></svg><h3>Power backup</h3><p>Solar and battery systems that replace diesel generators and keep power on through grid outages.</p><p class="who">Homes, businesses and industrial sites</p></a><a class="row" href="/solutions#panels"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 22 9 8h18l-4 14z"/><path d="M7 15h18M13 8l-2 14M20 8l-2 14M15 22v5M10 27h11"/></svg><h3>Solar panels</h3><p>Photovoltaic panels engineered to turn Ethiopia’s strong sunshine into reliable electricity.</p><p class="who">Rooftops, compounds and commercial buildings</p></a><a class="row" href="/solutions#offgrid"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 16 16 6l12 10M7 14v13h18V14"/><path d="M17 15l-3 5h4l-2 4"/></svg><h3>Off-grid and mini-grids</h3><p>Battery energy storage and solar mini-grids that bring electricity to homes, schools and businesses beyond the grid.</p><p class="who">Remote communities, schools, clinics and farms</p></a><a class="row" href="/solutions#pumps"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 4c5 7 8 11 8 15a8 8 0 0 1-16 0c0-4 3-8 8-15z"/><path d="M12 20a4 4 0 0 0 4 4"/></svg><h3>Solar water pumps</h3><p>Solar-powered irrigation that gives farmers water in remote and arid areas, with no fuel and no grid connection.</p><p class="who">Farmers, cooperatives and pastoral communities</p></a><a class="row" href="/solutions#hydro"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 28V14M16 18c-6 0-9-4-9-9 6 0 9 3 9 9zM16 15c0-6 3-9 9-9 0 5-3 9-9 9z"/><path d="M8 28h16"/></svg><h3>Hydroponic fodder</h3><p>Solar-powered hydroponic systems that grow animal feed without soil, using a fraction of the water of field crops.</p><p class="who">Livestock keepers in dry areas without grid power</p></a>
-    </div>
-  </div>
-</section>
-
-<section class="band-ink">
-  <div class="wrap calc">
-    <div>
-      <h2>How much backup do you need?</h2>
-      <p>Our online calculator designs a system for your building in a few minutes.</p>
-      <ul>
-        <li>Pick the appliances that must keep running</li>
-        <li>Set how long your outages usually last</li>
-        <li>Choose your location for local sunshine data</li>
-        <li>See the battery, inverter and solar sizes, the price, and the savings against a diesel generator</li>
-      </ul>
-      <a class="btn btn-primary" href="/calculator">Open the calculator</a>
-    </div>
-    <div class="calc-photo"><img src="/site/img/addis-dusk.webp" alt="Addis Ababa skyline at dusk with solar panels on rooftops" width="640" height="640" loading="lazy"></div>
+    <div class="ledger"><a class="row" href="/solutions/power-backup"><svg class="icon" viewBox="0 0 32 32" aria-hidden="true"><rect x="7" y="6" width="18" height="22" rx="2"/><path d="M13 3h6v3h-6zM17 11l-4 7h5l-3 6"/></svg><h3>Power backup</h3><p>Battery systems, with or without solar, that take over when the grid fails and replace the diesel generator.</p><p class="who">Homes, businesses and industrial sites</p></a><a class="row" href="/solutions/solar-panels"><svg class="icon" viewBox="0 0 32 32" aria-hidden="true"><path d="M5 22 9 8h18l-4 14z"/><path d="M7 15h18M15 8l-3 14M21 8l-3 14M15 22v5M10 27h11"/></svg><h3>Solar panels</h3><p>Rooftop and ground-mounted panels sized to your site’s sunshine and the electricity you use in a day.</p><p class="who">Rooftops, compounds and commercial buildings</p></a><a class="row" href="/solutions/off-grid"><svg class="icon" viewBox="0 0 32 32" aria-hidden="true"><path d="M9 28 14.500 4h3L23 28M6 11h20M11 20h10M12.500 12 21 20M19.500 12 11 20M6 11v3M26 11v3"/></svg><h3>Off-grid and mini-grids</h3><p>Solar and battery systems that bring electricity to villages, health posts and schools the grid has not reached.</p><p class="who">Remote communities, clinics, schools and farms</p></a><a class="row" href="/solutions/solar-pumps"><svg class="icon" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 4c5 7 8 11 8 15a8 8 0 0 1-16 0c0-4 3-8 8-15z"/><path d="M12 20a4 4 0 0 0 4 4"/></svg><h3>Solar water pumps</h3><p>Irrigation and water supply powered by the sun, with no fuel to buy and no grid connection.</p><p class="who">Smallholders, cooperatives and irrigation schemes</p></a><a class="row" href="/solutions/hydroponic-fodder"><svg class="icon" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 28V14M16 18c-6 0-9-4-9-9 6 0 9 3 9 9zM16 15c0-6 3-9 9-9 0 5-3 9-9 9z"/><path d="M8 28h16"/></svg><h3>Hydroponic fodder</h3><p>Solar-powered growing units that produce fresh animal feed without soil, using far less water than field crops.</p><p class="who">Livestock keepers in dry areas</p></a></div>
   </div>
 </section>
 
 <section>
-  <div class="wrap intro">
-    <h2>Our sustainability commitment</h2>
-    <p>We aim to put Ethiopia at the front of the shift to renewable energy: replacing diesel with solar, bringing power to places the grid hasn’t reached, and helping farms stay productive through dry seasons.</p>
+  <div class="wrap">
+    <h2>From first call to power on</h2>
+    <ol class="steps">
+  <li><h3>Understand your site</h3><p>Your appliances, outage pattern and location, measured on site where needed.</p></li>
+  <li><h3>Design the system</h3><p>Battery, inverter and solar sized to your needs, with a clear price and savings estimate.</p></li>
+  <li><h3>Install</h3><p>Our team installs and commissions the system, then shows you how to use it.</p></li>
+  <li><h3>Support</h3><p>Technical help after installation, including remote troubleshooting through the app.</p></li>
+</ol>
   </div>
 </section>
 
-<section class="band-mist closing">
+<section class="photo-band">
+  <img src="/site/img/simien.webp" alt="Mountains in the Ethiopian highlands" width="1204" height="372" loading="lazy">
+  <div class="wrap"><div class="photo-card">
+    <h2>Working beyond the grid?</h2>
+    <p>We design mini-grids, health facility power, school power and solar irrigation with NGOs, public bodies and communities.</p>
+    <a class="more" href="/partners">Partner with CRS</a>
+  </div></div>
+</section>
+<section class="closing">
   <div class="wrap">
-    <h2>Empower your business with renewable energy</h2>
-    <div class="hero-actions" style="margin:0">
-      <a class="btn btn-primary" href="/about#contact">Talk to our team</a>
-      <a class="btn btn-ghost" href="/solutions">See all solutions</a>
-    </div>
+    <h2>Tell us what has to stay on</h2>
+    <div class="actions"><a class="btn btn-light" href="/contact">Request a quote</a><a class="btn btn-outline" href="/calculator">Try the calculator</a></div>
   </div>
 </section>
 </main>
 <footer class="site-footer">
-  <div class="wrap">
+  <div class="wrap foot-grid">
     <div>
-      <div class="foot-brand">Climate Resilient Solutions</div>
-      <div>Renewable energy for Ethiopia</div>
-      <div><a href="mailto:info@crs-worldwide.com">info@crs-worldwide.com</a></div>
+      <img src="/images/crs-logo-white.svg" alt="CRS" width="110" height="40" loading="lazy">
+      <p>Climate Resilient Solutions<br>Addis Ababa, Ethiopia</p>
     </div>
-    <nav aria-label="Footer">
-      <a href="/solutions">Solutions</a><a href="/calculator">Backup calculator</a><a href="/about">About</a><a href="/about#contact">Contact</a>
-    </nav>
-    <div>&copy; 2026 Climate Resilient Solutions</div>
+    <nav aria-label="Solutions"><h2>Solutions</h2><a href="/solutions/power-backup">Power backup</a><a href="/solutions/solar-panels">Solar panels</a><a href="/solutions/off-grid">Off-grid and mini-grids</a><a href="/solutions/solar-pumps">Solar water pumps</a><a href="/solutions/hydroponic-fodder">Hydroponic fodder</a></nav>
+    <nav aria-label="Company"><h2>Company</h2><a href="/backup-system">All-in-One system</a><a href="/calculator">Backup calculator</a><a href="/partners">Partners</a><a href="/about">About</a><a href="/faqs">FAQs</a></nav>
+    <div><h2>Contact</h2><a href="mailto:info@crs-worldwide.com">info@crs-worldwide.com</a><a href="tel:+251947359022">+251 947 359 022</a><a href="tel:+251944023171">+251 944 023 171</a><a href="tel:+251913666132">+251 913 666 132</a></div>
   </div>
+  <div class="wrap legal">&copy; 2027 Climate Resilient Solutions</div>
 </footer>
 <script src="/site/site.js" defer></script>
 </body>
