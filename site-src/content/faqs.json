@@ -1,0 +1,24 @@
+[
+  ["Power backup", [
+    ["How long will the battery run in an outage?", "As long as we size it for. You choose the appliances that must stay on and how long your outages last, and the battery is sized to cover them. The <a href=\"/calculator\">calculator</a> shows this for your building."],
+    ["How long does the battery last?", "The All-in-One system uses lithium iron phosphate (LFP) cells rated for more than 8,000 charge cycles at 80% depth of discharge. The battery carries a 10-year performance warranty, guaranteed to keep at least 70% of its health."],
+    ["What warranty do I get?", "The All-in-One system has a 5-year full warranty, and its battery has a 10-year performance warranty. These apply to the All-in-One only. For other equipment, <a href=\"/contact\">ask us</a> for the terms."],
+    ["Do I need solar panels?", "No. A battery-only system charges from the grid and takes over when the grid fails. Solar panels recharge the battery during long outages and lower your bill, and you can add them later."],
+    ["Will my equipment notice the switch?", "The system changes between grid, battery, solar and generator in 10 milliseconds or less, which is quick enough for sensitive equipment."],
+    ["Can I keep my generator?", "Yes. The All-in-One system has a dedicated generator port with auto-start, so a generator can stay as a last resort."]
+  ]],
+  ["Solar", [
+    ["Can solar fit my existing wiring?", "Usually, yes. We check your supply, phase and distribution board at the site visit, then design the connection around what you have."],
+    ["How do I look after the panels?", "Clean off dust and debris regularly and have the system inspected from time to time. An optional annual maintenance plan covers this."],
+    ["Can I run with no grid connection at all?", "Yes, with enough panels and storage. An off-grid system is larger, because it must carry every night and the cloudiest month."]
+  ]],
+  ["Farming", [
+    ["Why use a solar pump instead of diesel?", "There is no fuel to buy or transport, and it works where there is no grid. It also produces no exhaust or engine noise."],
+    ["Does hydroponic fodder need grid power?", "No. The growing units are powered by solar."]
+  ]],
+  ["Working with CRS", [
+    ["How do I get a price?", "The <a href=\"/calculator\">calculator</a> gives an estimate in a few minutes. For a firm price we review your site, then send a quote."],
+    ["Can I pay monthly?", "The calculator compares a bank loan repayment with your expected monthly saving, so you can see whether financing suits you. The bank makes the final decision on a loan."],
+    ["Can my organisation partner with CRS?", "Yes. We work with NGOs, public bodies, businesses and installers. See <a href=\"/partners\">Partners</a>."]
+  ]]
+]

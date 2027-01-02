@@ -1,0 +1,82 @@
+[
+  {
+    "slug": "power-backup",
+    "icon": "battery",
+    "name": "Power backup",
+    "short": "Battery systems, with or without solar, that take over when the grid fails and replace the diesel generator.",
+    "who": "Homes, businesses and industrial sites",
+    "title": "Backup power without the generator",
+    "intro": "A generator is loud, needs fuel deliveries and costs more every year. A CRS battery system switches over in 10 milliseconds or less, runs quietly and recharges from the grid or the sun.",
+    "flow": [["sun", "Solar panels", "Optional. They recharge the battery and cut your daily bill"], ["inverter", "Hybrid inverter", "Chooses between grid, sun, battery and generator"], ["battery", "Lithium battery", "Sized to the hours your outages last"], ["home", "Your essentials", "Lights, fridge, Wi-Fi, tills, pumps"]],
+    "included": ["Battery storage sized to your outages", "Hybrid inverter with automatic switchover", "Optional solar panels, or a grid-charged version for sites without roof space", "A phone app showing production, use and battery level"],
+    "cases": [
+      ["At home", "Keep lights, fridge, internet and water running through an outage, with no fumes or engine noise in the compound."],
+      ["In a business", "Shops, offices, clinics, banks and embassies keep working, and sensitive equipment is protected when the grid drops."],
+      ["In industry", "Larger sites combine inverter units and battery capacity around the processes that cannot stop."]
+    ]
+  },
+  {
+    "slug": "solar-panels",
+    "icon": "panel",
+    "name": "Solar panels",
+    "short": "Rooftop and ground-mounted panels sized to your site’s sunshine and the electricity you use in a day.",
+    "who": "Rooftops, compounds and commercial buildings",
+    "title": "Put your roof to work",
+    "intro": "Sunshine is the one fuel that is delivered free. We size your panels from monthly sunshine data for your town, so the system is planned for the cloudy months too.",
+    "flow": [["sun", "Sunshine", "Checked month by month for your location"], ["panel", "Panels", "On the roof or on the ground"], ["inverter", "Inverter", "Turns solar power into mains power"], ["home", "Your building", "Uses solar first, then battery or grid"]],
+    "included": ["Panels sized to your site and daily demand", "Mounting for roofs and ground installations", "Connection to your existing supply", "Battery storage now, or added later"],
+    "cases": [
+      ["Lower bills", "Solar covers daytime use first, so you buy less from the grid."],
+      ["Ready for storage", "Add a battery and the same panels keep you running through outages."],
+      ["Fully off the grid", "With enough panels and storage, a building can run with no grid connection."]
+    ]
+  },
+  {
+    "slug": "off-grid",
+    "icon": "grid",
+    "name": "Off-grid and mini-grids",
+    "short": "Solar and battery systems that bring electricity to villages, health posts and schools the grid has not reached.",
+    "who": "Remote communities, clinics, schools and farms",
+    "title": "Electricity where the grid hasn’t reached",
+    "intro": "Without power, a clinic cannot count on its fridge and a school day ends at sunset. Solar with battery storage gives remote places their own supply.",
+    "flow": [["panel", "Solar array", "One shared array for the site or village"], ["battery", "Battery storage", "Carries the evening and night"], ["grid", "Local network", "Connects several buildings"], ["clinic", "Community", "Homes, clinic, school, shops"]],
+    "included": ["Battery energy storage systems (BESS)", "Solar mini-grids serving several buildings", "Stand-alone systems for a single clinic or school", "Planning with the community that will use the power"],
+    "cases": [
+      ["Health facilities", "Steady power for lighting, refrigeration and medical equipment in rural health posts."],
+      ["Schools", "Lighting, computers and digital lessons, without a diesel generator."],
+      ["Villages and towns", "A mini-grid sized for homes, small businesses and local services together."]
+    ]
+  },
+  {
+    "slug": "solar-pumps",
+    "icon": "drop",
+    "name": "Solar water pumps",
+    "short": "Irrigation and water supply powered by the sun, with no fuel to buy and no grid connection.",
+    "who": "Smallholders, cooperatives and irrigation schemes",
+    "title": "Water when the crop needs it",
+    "intro": "Rain is unreliable and diesel pumps are expensive to run. A solar pump moves water through the day for no fuel cost, from a smallholder’s plot to a full irrigation scheme.",
+    "flow": [["sun", "Sunshine", "Strongest when crops need water most"], ["panel", "Solar array", "Runs the pump directly through the day"], ["pump", "Pump", "Matched to your well, river or borehole"], ["leaf", "Field", "Irrigation, livestock or drinking water"]],
+    "included": ["A pump matched to the water source and the land", "Solar arrays that run the pump through the day", "Options for irrigation and drinking water", "Replacement of existing diesel pumps"],
+    "cases": [
+      ["Smallholder farms", "Dependable water for a family plot, beyond the reach of the grid."],
+      ["Irrigation schemes", "Larger shared systems that take a whole scheme off diesel."],
+      ["Livestock and people", "Water points for animals and drinking water in dry areas."]
+    ]
+  },
+  {
+    "slug": "hydroponic-fodder",
+    "icon": "leaf",
+    "name": "Hydroponic fodder",
+    "short": "Solar-powered growing units that produce fresh animal feed without soil, using far less water than field crops.",
+    "who": "Livestock keepers in dry areas",
+    "title": "Fresh feed through the dry season",
+    "intro": "When pasture fails, animals lose condition fast. Our growing units sprout fresh green fodder in days, indoors, without soil and without a grid connection.",
+    "flow": [["panel", "Solar power", "Runs lighting, pumps and climate control"], ["drop", "Recirculated water", "The same water is used again"], ["leaf", "Growing trays", "Grain sprouts into green fodder"], ["cow", "Livestock", "Fresh feed all year"]],
+    "included": ["Controlled growing units for year-round fodder", "Solar power for lighting, pumps and climate control", "Soil-free growing for vegetables as well as fodder", "Setup and operating guidance"],
+    "cases": [
+      ["Pastoral communities", "A feed supply that does not depend on the next rain."],
+      ["Dairy and fattening farms", "Consistent fresh feed grown next to the animals."],
+      ["Greenhouses and urban farms", "The same method used to grow crops where land and water are short."]
+    ]
+  }
+]
