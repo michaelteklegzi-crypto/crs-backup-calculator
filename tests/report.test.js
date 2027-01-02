@@ -42,6 +42,7 @@ describe('client report', () => {
     });
     it.each(REPORT_TYPES.map((t) => t.id))('%s keeps the design basis and disclaimer, without the rates used', (scope) => {
         const t = text(scope);
+        expect(t).toContain('Climate Resilient Solutions (CRS)');
         expect(t).toContain('Design basis:');
         expect(t).toContain('Disclaimer:');
         expect(t).not.toMatch(/Electricity bill:|customer's bill|The bill today|exchange rate|ETB\/USD|\/kWh;|\/L;|per kWh/);

@@ -209,7 +209,7 @@ const AdminPanel = ({ constants, onUpdate, isOpen, onClose, applianceCatalog, fe
                 const body = encodeURIComponent(
 `Hi ${lead.name.split(' ')[0]},
 
-Thank you for requesting a power architecture report from Climate Resilience Solutions (CRS).
+Thank you for requesting a power architecture report from Climate Resilient Solutions (CRS).
 
 After analyzing your electrical parameters, we have engineered a custom solution designed to secure your energy independence and reduce reliance on grid and diesel power.
 ${{
@@ -221,7 +221,7 @@ Let us know when you would like to schedule a consultation to discuss installati
 
 Best regards,
 
-Climate Resilience Solutions (CRS)
+Climate Resilient Solutions (CRS)
 info@crs-worldwide.com
 https://crs-worldwide.com
 `
