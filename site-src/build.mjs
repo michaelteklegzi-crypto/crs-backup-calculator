@@ -13,6 +13,7 @@ const company = content('company');
 const solutions = content('solutions');
 const faqs = content('faqs');
 const clients = content('clients');
+const photos = content('photos');
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const tel = (p) => `tel:${p.replace(/\s/g, '')}`;
@@ -34,6 +35,13 @@ const PATHS = {
   cow: '<path d="M9 11c-3 0-4-2-4-4 2 0 4 1 5 2h12c1-1 3-2 5-2 0 2-1 4-4 4l-2 10c-.5 3-2 5-5 5s-4.500-2-5-5zM13 21h6M13 15v.1M19 15v.1"/>',
 };
 const icon = (name) => `<svg class="icon" viewBox="0 0 32 32" aria-hidden="true">${PATHS[name]}</svg>`;
+
+// Each photo is saved at two widths; the browser picks the one that suits the screen
+const photo = (key, sizes, attrs = 'loading="lazy"') => {
+  const { file, alt, widths: [small, large] = [800, 1600], height = 1067 } = photos[key];
+  const src = (w) => `/site/img/photos/${file}-${w}.webp`;
+  return `<img src="${src(large)}" srcset="${src(small)} ${small}w, ${src(large)} ${large}w" sizes="${sizes}" alt="${esc(alt)}" width="${large}" height="${height}" ${attrs}>`;
+};
 
 const NAV = [['/solutions', 'Solutions'], ['/backup-system', 'Backup system'], ['/partners', 'Partners'], ['/about', 'About'], ['/contact', 'Contact']];
 
@@ -102,7 +110,7 @@ const closing = (title, primary = ['/contact', 'Request a quote'], ghost = ['/ca
   </div>
 </section>`;
 
-const head = (title, intro, extra = '') => `<div class="page-head"><div class="wrap"><h1>${title}</h1><p>${intro}</p>${extra}</div></div>`;
+const head = (title, intro, extra = '', pic = '') => `<div class="page-head${pic && ' has-photo'}"><div class="wrap"><h1>${title}</h1><p>${intro}</p>${extra}</div>${pic && photo(pic, '(max-width: 760px) 100vw, 50vw', 'fetchpriority="high"')}</div>`;
 
 const steps = `<ol class="steps">
   <li><h3>Understand your site</h3><p>Your appliances, outage pattern and location, measured on site where needed.</p></li>
@@ -211,7 +219,7 @@ ${clientStrip}
 <section class="band-mist">
   <div class="wrap">
     <h2>What we install</h2>
-    <div class="ledger">${solutions.map((s) => `<a class="row" href="/solutions/${s.slug}">${icon(s.icon)}<h3>${s.name}</h3><p>${s.short}</p><p class="who">${s.who}</p></a>`).join('')}</div>
+    <div class="cards">${solutions.map((s) => `<a class="card" href="/solutions/${s.slug}">${photo(s.slug, '(max-width: 760px) 100vw, 600px')}<h3>${s.name}</h3><p>${s.short}</p><p class="who">${s.who}</p></a>`).join('')}</div>
   </div>
 </section>
 
@@ -223,7 +231,7 @@ ${clientStrip}
 </section>
 
 <section class="photo-band">
-  <img src="/site/img/simien.webp" alt="Mountains in the Ethiopian highlands" width="1204" height="372" loading="lazy">
+  ${photo('home-band', '100vw')}
   <div class="wrap"><div class="photo-card">
     <h2>Working beyond the grid?</h2>
     <p>We design mini-grids, health facility power, school power and solar irrigation with NGOs, public bodies and communities.</p>
@@ -234,12 +242,12 @@ ${closing('Tell us what has to stay on')}`;
 
 const solutionsPage = `${head('Solutions', 'Five ways we bring clean, reliable power to homes, businesses and farms across Ethiopia.')}
 <section><div class="wrap sol-list">${solutions.map((s) => `<article>
-  <div>${icon(s.icon)}<h2><a href="/solutions/${s.slug}">${s.name}</a></h2><p class="who">${s.who}</p></div>
-  <div><p class="lede">${s.short}</p><ul>${s.cases.map(([t]) => `<li>${t}</li>`).join('')}</ul></div>
+  ${photo(s.slug, '(max-width: 760px) 100vw, 560px')}
+  <div><h2><a href="/solutions/${s.slug}">${s.name}</a></h2><p class="lede">${s.short}</p><p class="who">${s.who}</p><ul>${s.cases.map(([t]) => `<li>${t}</li>`).join('')}</ul></div>
 </article>`).join('')}</div></section>
 ${closing('Not sure which one fits?', ['/contact', 'Ask our team'])}`;
 
-const solutionPage = (s) => `${head(s.title, s.intro, `<div class="actions"><a class="btn btn-primary" href="/contact?about=${s.slug}">Request a quote</a>${['power-backup', 'solar-panels'].includes(s.slug) ? '<a class="btn btn-ghost" href="/calculator">Size your system</a>' : ''}</div>`)}
+const solutionPage = (s) => `${head(s.title, s.intro, `<div class="actions"><a class="btn btn-primary" href="/contact?about=${s.slug}">Request a quote</a>${['power-backup', 'solar-panels'].includes(s.slug) ? '<a class="btn btn-ghost" href="/calculator">Size your system</a>' : ''}</div>`, s.slug)}
 <section class="band-ink"><div class="wrap"><h2>How it works</h2>
   <ol class="flow">${s.flow.map(([i, t, d]) => `<li>${icon(i)}<h3>${t}</h3><p>${d}</p></li>`).join('')}</ol>
 </div></section>
@@ -268,7 +276,7 @@ const product = `<div class="page-head product-head"><div class="wrap">
 <div><h2>Options</h2><ul class="ticks"><li>Outdoor cabinet (IP65)</li><li>Rooftop solar, DC or AC coupled</li><li>Automatic transfer switch</li><li>EV charger</li><li>Extended 24/7 cloud support</li></ul></div></div></section>
 ${closing('Get a price for your building')}`;
 
-const partners = `${head('Partner with CRS', 'Clean power for rural clinics, schools and farms takes funders, public bodies and installers working together. We bring the design, equipment and installation.', '<div class="actions"><a class="btn btn-primary" href="/contact?about=partnership">Start a conversation</a></div>')}
+const partners = `${head('Partner with CRS', 'Clean power for rural clinics, schools and farms takes funders, public bodies and installers working together. We bring the design, equipment and installation.', '<div class="actions"><a class="btn btn-primary" href="/contact?about=partnership">Start a conversation</a></div>', 'partners')}
 <section><div class="wrap">
   <h2>Projects we want to build together</h2>
   <div class="ledger">${[['clinic', 'Health facilities', 'Dependable power for lighting, refrigeration and medical equipment at rural health posts.', 'off-grid'], ['home', 'Schools', 'Power for lighting, computers and digital lessons, without diesel.', 'off-grid'], ['grid', 'Village mini-grids', 'A shared solar and battery supply for homes, businesses and local services.', 'off-grid'], ['drop', 'Irrigation', 'Solar pumping for smallholders and whole irrigation schemes.', 'solar-pumps'], ['leaf', 'Livestock feed', 'Hydroponic fodder units for arid and semi-arid regions.', 'hydroponic-fodder']].map(([i, t, d, s]) => `<a class="row row-3" href="/solutions/${s}">${icon(i)}<h3>${t}</h3><p>${d}</p></a>`).join('')}</div>
@@ -279,7 +287,7 @@ const partners = `${head('Partner with CRS', 'Clean power for rural clinics, sch
 </div></section>
 ${closing('Have a project in mind?', ['/contact?about=partnership', 'Talk to our team'], ['/solutions', 'See all solutions'])}`;
 
-const about = `${head('About CRS', 'Climate Resilient Solutions is a renewable energy company in Addis Ababa, working to bring clean, dependable power to Ethiopia.')}
+const about = `${head('About CRS', 'Climate Resilient Solutions is a renewable energy company in Addis Ababa, working to bring clean, dependable power to Ethiopia.', '', 'about')}
 <section><div class="wrap split">
   <div><h2>Why we exist</h2><p>Unreliable electricity holds back schools, clinics, businesses and farms. Diesel generators fill the gap at a high price, in fuel, noise and emissions.</p><p>We replace that dependence with solar, battery, pumping and hydroponic systems, and we size every one to the site it serves.</p></div>
   <dl class="cases"><dt>Our mission</dt><dd>To provide accessible, sustainable and reliable energy, and bring energy independence and sustainable farming to the communities that need them most.</dd><dt>Our vision</dt><dd>Developing countries reaching their development goals on clean energy, with secure power, productive farms and stable economies.</dd></dl>
