@@ -758,7 +758,7 @@ function App() {
                                 <h2 style={{ color: 'white', marginBottom: '1.5rem', display: 'flex', alignItems: 'center', gap: '0.75rem' }}><Info /> About CRS</h2>
 
                                 <div className="prose" style={{ color: '#cbd5e1' }}>
-                                    <p><strong>CRS - Climate Resilience Solutions</strong> is dedicated to providing reliable, sustainable energy for Ethiopia.</p>
+                                    <p><strong>CRS - Climate Resilient Solutions</strong> is dedicated to providing reliable, sustainable energy for Ethiopia.</p>
                                     <p>We specialize in hybrid solar systems that ensure 24/7 power availability, reducing reliance on the unstable grid and expensive diesel generators.</p>
                                     <p>Our solutions are tailored for both residential homes and small-to-medium enterprises, offering seamless integration with existing electrical infrastructure.</p>
                                     <br />

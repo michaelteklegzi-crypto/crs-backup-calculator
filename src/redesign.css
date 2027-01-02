@@ -600,3 +600,6 @@
   .adm .admin-tabs > button { padding: 12px 12px !important; font-size: 14px; }
   .adm .input-field { font-size: 16px; }
 }
+/* Admin: report preview shows the real PDF pages */
+.rpt-preview .pdf-page { margin-bottom: 24px; box-shadow: 0 10px 34px rgba(0,0,0,.28); }
+.rpt-preview .pdf-page:last-child { margin-bottom: 0; }

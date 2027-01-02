@@ -4,9 +4,9 @@ import { supabase } from '../utils/supabaseClient';
 import { runCostEngine, fetchExchangeRate } from '../utils/costEngine';
 import { calculateSystemSize, calculateFinancials, calculateHourlyEnergy, localizeConstants } from '../utils/logic';
 import { checkQuotePrices } from '../utils/quotePrices';
-import PremiumResults from './PremiumResults';
 import PDFReportTemplate from './PDFReportTemplate';
 import { generatePDFReport } from '../utils/pdfExport';
+import { REPORT_TYPES, getReportType } from '../utils/reportTypes';
 import FieldAuditModule from './FieldAuditModule';
 import SolarmanDashboard from './SolarmanDashboard';
 import StaffManager from './StaffManager';
@@ -151,7 +151,7 @@ const AdminPanel = ({ constants, onUpdate, isOpen, onClose, applianceCatalog, fe
     const [editOutageHours, setEditOutageHours] = useState(4);
     const [editPhase, setEditPhase] = useState('single');
 
-    // Report contents per lead: 'full' (technical + financial) or 'technical'. Defaults to what the customer chose.
+    // Report type per lead (see utils/reportTypes). Defaults to what the customer chose.
     const [reportScopes, setReportScopes] = useState({});
     const [renderingScope, setRenderingScope] = useState('full');
     const scopeFor = (lead) => reportScopes[lead.id] || lead.proposals?.[0]?.analysis_json?.reportScope || 'full';
@@ -164,8 +164,7 @@ const AdminPanel = ({ constants, onUpdate, isOpen, onClose, applianceCatalog, fe
             aria-label="Report contents"
             style={{ width: 'auto', padding: '0.6rem 0.8rem', cursor: 'pointer' }}
         >
-            <option value="full" style={{ background: '#FFFFFF' }}>Technical + financial report</option>
-            <option value="technical" style={{ background: '#FFFFFF' }}>Technical report only</option>
+            {REPORT_TYPES.map(({ id, label }) => <option key={id} value={id} style={{ background: '#FFFFFF' }}>{label}</option>)}
         </select>
     );
 
@@ -200,7 +199,7 @@ const AdminPanel = ({ constants, onUpdate, isOpen, onClose, applianceCatalog, fe
             console.log('[PDF] Looking for element:', targetId, document.getElementById(targetId));
             try {
                 // Step 1: Generate and download the PDF
-                await generatePDFReport(targetId, `CRS_Report_${lead.name.replace(/[^a-zA-Z0-9]/g, '_')}.pdf`);
+                await generatePDFReport(targetId, `CRS_${getReportType(scope).file}_${lead.name.replace(/[^a-zA-Z0-9]/g, '_')}.pdf`);
 
                 // Step 2: Wait a moment to let the download start before navigating
                 await new Promise(resolve => setTimeout(resolve, 2000));
@@ -210,18 +209,19 @@ const AdminPanel = ({ constants, onUpdate, isOpen, onClose, applianceCatalog, fe
                 const body = encodeURIComponent(
 `Hi ${lead.name.split(' ')[0]},
 
-Thank you for requesting a power architecture report from Climate Resilience Solutions (CRS).
+Thank you for requesting a power architecture report from Climate Resilient Solutions (CRS).
 
 After analyzing your electrical parameters, we have engineered a custom solution designed to secure your energy independence and reduce reliance on grid and diesel power.
-${scope === 'technical'
-    ? 'Please find your technical design report attached to this email as a PDF. It covers the system design and sizing; we can send a priced quote whenever you need one.'
-    : 'Please find your personalized Technical Proposal, including pricing and savings, attached to this email as a PDF.'}
+${{
+    technical: 'Please find your technical design report attached to this email as a PDF. It covers the system design and sizing; we can send a priced quote whenever you need one.',
+    financial: 'Please find your financial proposal attached to this email as a PDF. It covers the price, savings and payback; we can send the technical design whenever you need it.'
+}[scope] || 'Please find your personalized Technical Proposal, including pricing and savings, attached to this email as a PDF.'}
 
 Let us know when you would like to schedule a consultation to discuss installation timelines${scope === 'technical' ? '' : ' and financing pathways'}!
 
 Best regards,
 
-Climate Resilience Solutions (CRS)
+Climate Resilient Solutions (CRS)
 info@crs-worldwide.com
 https://crs-worldwide.com
 `
@@ -1033,15 +1033,15 @@ https://crs-worldwide.com
                                                                 className="btn-primary"
                                                                 style={{ padding: '0.75rem 1.5rem', background: 'transparent', color: 'var(--color-primary)', border: '1px solid var(--color-primary)' }}
                                                             >
-                                                                Preview Report Dashboard
+                                                                Preview report
                                                             </button>
                                                             <button
                                                                 onClick={(e) => { e.stopPropagation(); handleSendReport(lead); }}
                                                                 className="btn-primary"
-                                                                disabled={renderingReportForLead?.id === lead.id || lead.status === 'emailed'}
+                                                                disabled={renderingReportForLead?.id === lead.id}
                                                                 style={{ padding: '0.75rem 1.5rem', background: lead.status === 'emailed' ? 'rgba(16, 185, 129, 0.1)' : 'var(--color-primary)', color: lead.status === 'emailed' ? '#1D7A4E' : 'white', border: lead.status === 'emailed' ? '1px solid #10b981' : 'none' }}
                                                             >
-                                                                {renderingReportForLead?.id === lead.id ? 'Generating Engine PDF...' : lead.status === 'emailed' ? 'Report Emailed ✓' : 'Review & Send Report'}
+                                                                {renderingReportForLead?.id === lead.id ? 'Generating Engine PDF...' : lead.status === 'emailed' ? 'Emailed ✓ Send again' : 'Review & Send Report'}
                                                             </button>
                                                         </div>
                                                     )}
@@ -1454,24 +1454,34 @@ https://crs-worldwide.com
                             <button onClick={() => setPreviewReportLead(null)} className="btn-icon-only"><X size={24} color="#14212B" /></button>
                         </div>
                     </div>
-                    <div style={{ padding: '2rem 0' }}>
-                        <div className="rd" style={{ minHeight: 0, borderRadius: 12 }}>
-                        <PremiumResults
-                            systemSize={previewReportLead.proposals[0].analysis_json.systemSize}
-                            financials={previewReportLead.proposals[0].analysis_json.financials}
-                            comparisonData={previewReportLead.proposals[0].analysis_json.comparisonData}
-                            hourlyData={previewReportLead.proposals[0].analysis_json.hourlyData}
-                            hourlyNote={previewReportLead.proposals[0].analysis_json.hourlyNote}
-                            onOpenAdvisory={() => {}}
-                            onFinance={() => {}}
-                            userType={previewReportLead.source}
-                            outageHours={previewReportLead.proposals[0].analysis_json.config?.outageHours || 4}
-                            constants={constants}
-                            hourlySummary={previewReportLead.proposals[0].analysis_json.hourlySummary}
-                            currency={previewReportLead.proposals[0].analysis_json.currency || 'ETB'}
-                        />
-                        </div>
-                    </div>
+                    {/* The real report pages, exactly as they will be sent, scaled to the screen */}
+                    {(() => {
+                        const lead = previewReportLead;
+                        const aj = lead.proposals[0].analysis_json;
+                        const { pages } = getReportType(scopeFor(lead));
+                        const scale = Math.min(1, (window.innerWidth - 32) / 1000);
+                        return (
+                            <div style={{ padding: '1.5rem 0 3rem' }}>
+                                <div style={{ width: 1000 * scale, height: (pages * 1414 + (pages - 1) * 24) * scale, margin: '0 auto', overflow: 'hidden' }}>
+                                    <div className="rpt-preview" style={{ width: 1000, transform: `scale(${scale})`, transformOrigin: 'top left' }}>
+                                        <PDFReportTemplate
+                                            reportId={`admin-pdf-preview-${lead.id}`}
+                                            systemSize={aj.systemSize}
+                                            financials={aj.financials}
+                                            hourlyData={aj.hourlyData}
+                                            clientName={lead.name}
+                                            userType={lead.source}
+                                            outageHours={aj.config?.outageHours || 4}
+                                            quote={aj.quote}
+                                            currency={aj.currency}
+                                            config={aj.config}
+                                            scope={scopeFor(lead)}
+                                        />
+                                    </div>
+                                </div>
+                            </div>
+                        );
+                    })()}
                 </div>
             )}
 
@@ -1497,7 +1507,7 @@ https://crs-worldwide.com
                         quote={renderingReportForLead.proposals[0].analysis_json.quote}
                         currency={renderingReportForLead.proposals[0].analysis_json.currency}
                         config={renderingReportForLead.proposals[0].analysis_json.config}
-                        includeFinance={renderingScope !== 'technical'}
+                        scope={renderingScope}
                     />
                 </div>
             )}

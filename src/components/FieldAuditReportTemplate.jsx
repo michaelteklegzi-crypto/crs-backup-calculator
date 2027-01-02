@@ -53,7 +53,7 @@ const FieldAuditReportTemplate = ({ reportId, siteData }) => {
                 <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
                     <img src="/images/crs-logo-report.png" alt="CRS" style={{ height: '40px', width: '110px' }} />
                     <div>
-                    <h1 style={{ margin: 0, fontSize: '24px', fontWeight: 800, color: c.primary, letterSpacing: '-0.5px' }}>CLIMATE RESILIENCE SOLUTIONS</h1>
+                    <h1 style={{ margin: 0, fontSize: '24px', fontWeight: 800, color: c.primary, letterSpacing: '-0.5px' }}>CLIMATE RESILIENT SOLUTIONS</h1>
                     <div style={{ fontSize: '13px', color: c.muted, marginTop: '3px', letterSpacing: '1px', textTransform: 'uppercase' }}>Engineering Load Assessment &amp; Backup System Design Report</div>
                     </div>
                 </div>
