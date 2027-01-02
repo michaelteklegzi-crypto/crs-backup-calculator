@@ -5,10 +5,10 @@ import { phaseFootnote } from '../utils/logic';
 import { getReportType } from '../utils/reportTypes';
 
 // Client report on A4 pages (1000 x 1414 px each, captured by utils/pdfExport.js).
-// scope 'full':      system, price, saving against a diesel generator, design, how it runs a day (2 pages)
+// scope 'full':      system, price, savings on the bill and against a diesel generator, design, how it runs a day (2 pages)
 // scope 'technical': the same without prices, savings or price validity (2 pages)
-// scope 'financial': system size, price and saving against a diesel generator (1 page)
-// Electricity bill figures and unit prices (diesel, grid, exchange rate) are left out on purpose.
+// scope 'financial': system size, price and the same savings (1 page)
+// The rates behind the savings (diesel, grid, exchange rate, bill workings) are left out on purpose.
 
 const C = {
     ink: '#14212B', ink2: '#3E4F55', muted: '#5B6B70', line: '#DCE3E1', paper: '#F4F6F5', tint: '#EEF2F1',
@@ -41,6 +41,7 @@ const PDFReportTemplate = ({ reportId, systemSize, financials, hourlyData, clien
     const { batteryKwh, inverterKw, pvKw } = systemSize.recommended;
     const phaseNote = phaseFootnote(systemSize, quote?.settings, { withPrice: includeFinance });
     const { capexSolar, analysis } = financials;
+    const bill = financials.billSaving || null;
     const isBatteryOnly = systemSize.systemType === 'battery_only';
 
     const formatCurrency = (val) => new Intl.NumberFormat((currency || quote?.currency) === 'USD' ? 'en-US' : 'en-ET', {
@@ -122,7 +123,7 @@ const PDFReportTemplate = ({ reportId, systemSize, financials, hourlyData, clien
                             ? `Runs your ${building} on its own power, day and night.`
                             : `Keeps your ${building} running through ${outageHours}-hour outages.`}
                     </div>
-                    {keptOn && <div style={{ fontSize: 14, color: C.nightText, maxWidth: 760 }}><strong style={{ color: '#fff' }}>Kept on:</strong> {keptOn}</div>}
+                    {includeDesign && keptOn && <div style={{ fontSize: 14, color: C.nightText, maxWidth: 760 }}><strong style={{ color: '#fff' }}>Kept on:</strong> {keptOn}</div>}
                     <div style={{ display: 'grid', gridTemplateColumns: isBatteryOnly ? 'repeat(2, 1fr)' : 'repeat(3, 1fr)', gap: 24, marginTop: 22, paddingTop: 18, borderTop: `1px solid ${C.nightLine}` }}>
                         <div>
                             <div style={{ fontSize: 13, color: '#93A3A8' }}>Battery: nominal storage capacity</div>
@@ -155,9 +156,20 @@ const PDFReportTemplate = ({ reportId, systemSize, financials, hourlyData, clien
                             <div style={{ fontSize: 40, fontWeight: 790, lineHeight: 1.1, whiteSpace: 'nowrap', ...WIDE }}>{formatCurrency(capexSolar)}{phaseNote ? '*' : ''}</div>
                         </div>
 
-                        {/* 2. Against a diesel generator */}
+                        {/* 2. Electricity bill */}
+                        {bill && (
+                            <div style={{ paddingBottom: 22, borderBottom: `1px solid ${C.line}`, marginBottom: 22 }}>
+                                <Step n={step(2)}>{bill.offGrid ? 'Your electricity bill (off grid: no bill)' : 'Your electricity bill'}</Step>
+                                <div style={{ fontSize: 34, fontWeight: 790, color: C.green, lineHeight: 1.1, ...WIDE }}>Save {formatCurrency(bill.year1)} a year</div>
+                                <div style={{ fontSize: 15, color: C.ink2, marginTop: 6 }}>
+                                    About {formatCurrency(bill.monthly1)} a month. {formatCurrency(bill.total10)} over 10 years, with electricity prices rising {bill.priceRisePercent}% a year.
+                                </div>
+                            </div>
+                        )}
+
+                        {/* 3. Against a diesel generator */}
                         <div style={{ paddingBottom: 22, borderBottom: `1px solid ${C.line}`, marginBottom: 22 }}>
-                            <Step n={step(2)}>Against a diesel generator</Step>
+                            <Step n={step(bill ? 3 : 2)}>Against a diesel generator</Step>
                             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 24 }}>
                                 <div>
                                     <div style={{ fontSize: 28, fontWeight: 760, color: C.green, lineHeight: 1.15, ...WIDE }}>{formatCurrency(analysis.tco5YearDiesel - analysis.tco5YearSolar)}</div>

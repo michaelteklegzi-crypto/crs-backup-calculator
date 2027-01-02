@@ -15,7 +15,7 @@ const text = (scope, extra = {}) => renderToStaticMarkup(createElement(PDFReport
     hourlyData: calculateHourlyEnergy(size, size.totalDailyEnergyWh, 'residential', []).data, ...extra
 })).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 
-const PRICES = /Installed price|saving against|Payback|Valid until|\$/;
+const PRICES = /Installed price|Your electricity bill|saving against|Payback|Valid until|\$/;
 const DESIGN = /Modelled operating parameters|Battery autonomy assumptions|How the system runs a day|Simulated daily energy dispatch/;
 
 describe('client report', () => {
@@ -28,6 +28,9 @@ describe('client report', () => {
         expect(text('full')).toMatch(DESIGN);
         expect(text('full')).toContain('Page 2 of 2');
     });
+    it.each(['full', 'financial'])('%s shows the electricity bill saving', (scope) => {
+        expect(text(scope)).toMatch(/Your electricity bill Save \$[\d,]+ a year/);
+    });
     it('technical has no prices', () => {
         expect(text('technical')).not.toMatch(PRICES);
         expect(text('technical')).toMatch(DESIGN);
@@ -37,10 +40,10 @@ describe('client report', () => {
         expect(text('financial')).not.toMatch(DESIGN);
         expect(text('financial')).toContain('Page 1 of 1');
     });
-    it.each(REPORT_TYPES.map((t) => t.id))('%s keeps the design basis and disclaimer, without bill or unit prices', (scope) => {
+    it.each(REPORT_TYPES.map((t) => t.id))('%s keeps the design basis and disclaimer, without the rates used', (scope) => {
         const t = text(scope);
         expect(t).toContain('Design basis:');
         expect(t).toContain('Disclaimer:');
-        expect(t).not.toMatch(/electricity bill|a month|exchange rate|ETB\/USD|\/kWh;|\/L;|per kWh/i);
+        expect(t).not.toMatch(/Electricity bill:|customer's bill|The bill today|exchange rate|ETB\/USD|\/kWh;|\/L;|per kWh/);
     });
 });
