@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, FileText, CheckCircle, MessageSquare, ShieldCheck, Mail, MapPin, Phone, Building, Calendar, Lock } from 'lucide-react';
 import { supabase } from '../utils/supabaseClient';
+import { REPORT_TYPES } from '../utils/reportTypes';
 
 const AdvisoryModal = ({ isOpen, onClose, mode = 'report', userType, results, onLeadCreated }) => {
     const [step, setStep] = useState('form'); // 'form' | 'success'
@@ -214,10 +215,7 @@ const AdvisoryModal = ({ isOpen, onClose, mode = 'report', userType, results, on
                             {isReport && (
                                 <fieldset style={{ border: '1px solid var(--color-border-glass)', borderRadius: '10px', padding: '0.75rem 1rem', margin: 0 }}>
                                     <legend className="label" style={{ padding: '0 0.4rem' }}>What should the report include?</legend>
-                                    {[
-                                        ['full', 'Technical and financial', 'System design plus price, savings and payback'],
-                                        ['technical', 'Technical only', 'System design and sizing, without prices']
-                                    ].map(([value, title, hint]) => (
+                                    {REPORT_TYPES.map(({ id: value, title, hint }) => (
                                         <label key={value} style={{ display: 'flex', gap: '0.6rem', alignItems: 'flex-start', padding: '0.4rem 0', cursor: 'pointer' }}>
                                             <input type="radio" name="reportScope" value={value} checked={reportScope === value}
                                                 onChange={() => setReportScope(value)} style={{ marginTop: '0.25rem', accentColor: 'var(--color-primary)' }} />

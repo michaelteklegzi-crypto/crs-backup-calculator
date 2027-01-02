@@ -2,11 +2,13 @@ import React from 'react';
 import PdfWatermark from './PdfWatermark';
 import { ComposedChart, Area, Line, XAxis, YAxis, CartesianGrid, Legend } from 'recharts';
 import { phaseFootnote } from '../utils/logic';
+import { getReportType } from '../utils/reportTypes';
 
-// Client report, two A4 pages (1000 x 1414 px each, captured by utils/pdfExport.js).
-// Same order as the results page: 1 the power stays on, 2 the electricity bill,
-// 3 against a diesel generator; then the design and how the system runs a day.
-// includeFinance=false gives a technical-only report: no prices, savings or price validity.
+// Client report on A4 pages (1000 x 1414 px each, captured by utils/pdfExport.js).
+// scope 'full':      system, price, saving against a diesel generator, design, how it runs a day (2 pages)
+// scope 'technical': the same without prices, savings or price validity (2 pages)
+// scope 'financial': system size, price and saving against a diesel generator (1 page)
+// Electricity bill figures and unit prices (diesel, grid, exchange rate) are left out on purpose.
 
 const C = {
     ink: '#14212B', ink2: '#3E4F55', muted: '#5B6B70', line: '#DCE3E1', paper: '#F4F6F5', tint: '#EEF2F1',
@@ -20,7 +22,7 @@ const Num = ({ n, dark }) => (
     <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 26, height: 26, borderRadius: 13, marginRight: 10, fontSize: 14, fontWeight: 700, background: dark ? C.sun : C.ink, color: dark ? C.ink : '#fff', flex: 'none' }}>{n}</span>
 );
 const Step = ({ n, dark, children }) => (
-    <div style={{ display: 'flex', alignItems: 'center', fontSize: 16, fontWeight: 640, color: dark ? C.nightText : C.ink, marginBottom: 12 }}><Num n={n} dark={dark} />{children}</div>
+    <div style={{ display: 'flex', alignItems: 'center', fontSize: 16, fontWeight: 640, color: dark ? C.nightText : C.ink, marginBottom: 12 }}>{n ? <Num n={n} dark={dark} /> : null}{children}</div>
 );
 const Row = ({ k, v, vColor }) => (
     <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, padding: '9px 0', borderTop: `1px solid ${C.line}`, fontSize: 14 }}>
@@ -28,7 +30,10 @@ const Row = ({ k, v, vColor }) => (
     </div>
 );
 
-const PDFReportTemplate = ({ reportId, systemSize, financials, hourlyData, clientName = "Valued Client", userType, outageHours, quote, config, currency, includeFinance = true }) => {
+const PDFReportTemplate = ({ reportId, systemSize, financials, hourlyData, clientName = "Valued Client", userType, outageHours, quote, config, currency, scope = 'full' }) => {
+    const { id: type, pages } = getReportType(scope);
+    const includeFinance = type !== 'technical';
+    const includeDesign = type !== 'financial';
 
     // Safety check
     if (!systemSize || !financials) return <div id={reportId}>Invalid Configuration</div>;
@@ -36,7 +41,6 @@ const PDFReportTemplate = ({ reportId, systemSize, financials, hourlyData, clien
     const { batteryKwh, inverterKw, pvKw } = systemSize.recommended;
     const phaseNote = phaseFootnote(systemSize, quote?.settings, { withPrice: includeFinance });
     const { capexSolar, analysis } = financials;
-    const bill = financials.billSaving || null;
     const isBatteryOnly = systemSize.systemType === 'battery_only';
 
     const formatCurrency = (val) => new Intl.NumberFormat((currency || quote?.currency) === 'USD' ? 'en-US' : 'en-ET', {
@@ -59,7 +63,23 @@ const PDFReportTemplate = ({ reportId, systemSize, financials, hourlyData, clien
     const pageStyle = { width: '1000px', minHeight: '1414px', padding: '48px 56px', background: '#ffffff', color: C.ink, fontFamily: FONT, fontVariantNumeric: 'tabular-nums', boxSizing: 'border-box', position: 'relative', lineHeight: 1.5 };
     const h2 = { fontSize: 20, fontWeight: 720, margin: '0 0 14px', color: C.ink, ...WIDE };
     const fine = { fontSize: 12.5, color: C.muted, lineHeight: 1.55 };
-    let n = 1;
+    const step = (n) => (type === 'full' ? n : null); // only the full report numbers its sections
+
+    // What the design rests on, then the disclaimer. Prices and rates are not listed here.
+    const notes = (
+        <div style={{ ...fine, background: C.paper, padding: '16px 18px', borderRadius: 10, marginBottom: 14 }}>
+            <strong style={{ color: C.ink }}>Design basis:</strong>{' '}
+            {isBatteryOnly ? 'Battery-only system charged from the grid' : `Solar + battery; ${systemSize.site?.name || 'Ethiopian average'} at ${systemSize.site?.designPsh ?? systemSize.site?.annualPsh ?? 5.5} sun h/day (NASA POWER)`}
+            {systemSize.offGrid ? '; off grid' : `; ${outageHours} h outages${config?.outageDaysPerWeek ? `, ${config.outageDaysPerWeek} days/week` : ''}`}
+            {systemSize.pvEfficiency && !isBatteryOnly ? `; PV system efficiency ${Math.round(systemSize.pvEfficiency * 100)}%` : ''}
+            {quote?.settings ? `; battery sized at ${Math.round((quote.settings.BATTERY_EOL_CAPACITY ?? 0.8) * 100)}% end-of-life capacity, DoD ${Math.round((quote.settings.DEPTH_OF_DISCHARGE ?? 0.9) * 100)}%` : ''}.
+            <br /><br />
+            <strong style={{ color: C.ink }}>Disclaimer:</strong> System performance projections are based on modeled load assumptions,
+            irradiation estimates, inverter efficiency factors, and simulated operating conditions. Actual field performance may vary depending
+            on weather patterns, real-time load behavior, equipment configuration, installation quality, and operational practices.
+            This document constitutes an engineering feasibility snapshot and does not represent a binding performance guarantee.
+        </div>
+    );
 
     return (
         <div id={reportId}>
@@ -73,7 +93,7 @@ const PDFReportTemplate = ({ reportId, systemSize, financials, hourlyData, clien
                         <div>
                             <div style={{ fontSize: 14, color: C.muted, fontWeight: 600 }}>Climate Resilience Solutions (CRS)</div>
                             <h1 style={{ margin: '2px 0 0', fontSize: 28, fontWeight: 780, lineHeight: 1.1, color: C.ink, ...WIDE }}>
-                                {includeFinance ? 'Backup power proposal' : 'Backup power technical design'}
+                                {{ full: 'Backup power proposal', technical: 'Backup power technical design', financial: 'Backup power financial proposal' }[type]}
                             </h1>
                         </div>
                     </div>
@@ -96,7 +116,7 @@ const PDFReportTemplate = ({ reportId, systemSize, financials, hourlyData, clien
                         <rect x="64" y="52" width="22" height="20" rx="1.5" fill={C.sun} />
                         <path d="M45 52v20M75 52v20" stroke="#24343F" strokeWidth="2.5" />
                     </svg>
-                    <Step n={n++} dark>{systemSize.offGrid ? 'Day and night, no grid needed' : 'When the grid goes off'}</Step>
+                    <Step n={step(1)} dark>{systemSize.offGrid ? 'Day and night, no grid needed' : 'When the grid goes off'}</Step>
                     <div style={{ fontSize: 34, fontWeight: 790, lineHeight: 1.08, color: '#fff', maxWidth: 680, marginBottom: 14, ...WIDE }}>
                         {systemSize.offGrid
                             ? `Runs your ${building} on its own power, day and night.`
@@ -135,20 +155,9 @@ const PDFReportTemplate = ({ reportId, systemSize, financials, hourlyData, clien
                             <div style={{ fontSize: 40, fontWeight: 790, lineHeight: 1.1, whiteSpace: 'nowrap', ...WIDE }}>{formatCurrency(capexSolar)}{phaseNote ? '*' : ''}</div>
                         </div>
 
-                        {/* 2. Electricity bill */}
-                        {bill && (
-                            <div style={{ paddingBottom: 22, borderBottom: `1px solid ${C.line}`, marginBottom: 22 }}>
-                                <Step n={n++}>{bill.offGrid ? 'Your electricity bill (off grid: no bill)' : 'Your electricity bill'}</Step>
-                                <div style={{ fontSize: 34, fontWeight: 790, color: C.green, lineHeight: 1.1, ...WIDE }}>Save {formatCurrency(bill.year1)} a year</div>
-                                <div style={{ fontSize: 15, color: C.ink2, marginTop: 6 }}>
-                                    About {formatCurrency(bill.monthly1)} a month. {formatCurrency(bill.total10)} over 10 years, with electricity prices rising {bill.priceRisePercent}% a year.
-                                </div>
-                            </div>
-                        )}
-
-                        {/* 3. Against a diesel generator */}
+                        {/* 2. Against a diesel generator */}
                         <div style={{ paddingBottom: 22, borderBottom: `1px solid ${C.line}`, marginBottom: 22 }}>
-                            <Step n={n++}>Against a diesel generator</Step>
+                            <Step n={step(2)}>Against a diesel generator</Step>
                             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 24 }}>
                                 <div>
                                     <div style={{ fontSize: 28, fontWeight: 760, color: C.green, lineHeight: 1.15, ...WIDE }}>{formatCurrency(analysis.tco5YearDiesel - analysis.tco5YearSolar)}</div>
@@ -165,7 +174,24 @@ const PDFReportTemplate = ({ reportId, systemSize, financials, hourlyData, clien
                     </>
                 ) : null}
 
+                {/* Financial report only: the totals behind the saving */}
+                {type === 'financial' && Number.isFinite(financials.capexDiesel) && (
+                    <div>
+                        <h2 style={h2}>Cost over 5 years</h2>
+                        <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr 1fr', fontSize: 14 }}>
+                            {[
+                                ['', 'CRS system', 'Diesel generator'],
+                                ['Upfront cost', formatCurrency(capexSolar), formatCurrency(financials.capexDiesel)],
+                                ['Total after 5 years, with running costs', formatCurrency(analysis.tco5YearSolar), formatCurrency(analysis.tco5YearDiesel)]
+                            ].flatMap((row, r) => row.map((cell, c) => (
+                                <div key={`${r}-${c}`} style={{ padding: '11px 0', borderTop: r ? `1px solid ${C.line}` : 'none', textAlign: c ? 'right' : 'left', color: r && c ? C.ink : C.ink2, fontWeight: !r || c ? 700 : 400 }}>{cell}</div>
+                            )))}
+                        </div>
+                    </div>
+                )}
+
                 {/* Design parameters and autonomy basis */}
+                {includeDesign && (
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 32 }}>
                     <div>
                         <h2 style={h2}>Modelled operating parameters</h2>
@@ -188,6 +214,7 @@ const PDFReportTemplate = ({ reportId, systemSize, financials, hourlyData, clien
                         </ul>
                     </div>
                 </div>
+                )}
 
                 {!includeFinance && (
                     <div style={{ ...fine, marginTop: 28, padding: '14px 16px', borderLeft: `4px solid ${C.red}`, background: C.paper, borderRadius: 6 }}>
@@ -197,14 +224,17 @@ const PDFReportTemplate = ({ reportId, systemSize, financials, hourlyData, clien
                     </div>
                 )}
 
-                <div style={{ position: 'absolute', bottom: 40, left: 56, right: 56, display: 'flex', justifyContent: 'space-between', fontSize: 12, color: C.muted, borderTop: `1px solid ${C.line}`, paddingTop: 12 }}>
-                    <div>info@crs-worldwide.com, crs-worldwide.com</div>
-                    <div>Page 1 of 2</div>
+                <div style={{ position: 'absolute', bottom: 40, left: 56, right: 56 }}>
+                    {pages === 1 && notes}
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: C.muted, borderTop: `1px solid ${C.line}`, paddingTop: 12 }}>
+                        <div>info@crs-worldwide.com, crs-worldwide.com</div>
+                        <div>Page 1 of {pages}</div>
+                    </div>
                 </div>
             </div> {/* END PAGE 1 */}
 
             {/* ─── PAGE 2 ─── */}
-            <div className="pdf-page" style={pageStyle}>
+            {includeDesign && <div className="pdf-page" style={pageStyle}>
                 <PdfWatermark />
                 <h2 style={{ ...h2, fontSize: 24 }}>How the system runs a day</h2>
                 <p style={{ fontSize: 14, color: C.ink2, lineHeight: 1.7, margin: '0 0 10px', maxWidth: 820 }}>
@@ -260,20 +290,14 @@ const PDFReportTemplate = ({ reportId, systemSize, financials, hourlyData, clien
                     </div>
                 </div>
 
-                {/* Disclaimer only: the technical basis is set out on page 1 */}
                 <div style={{ position: 'absolute', bottom: 40, left: 56, right: 56 }}>
-                    <div style={{ ...fine, background: C.paper, padding: '16px 18px', borderRadius: 10, marginBottom: 14 }}>
-                        <strong style={{ color: C.ink }}>Disclaimer:</strong> System performance projections are based on modeled load assumptions,
-                        irradiation estimates, inverter efficiency factors, and simulated operating conditions. Actual field performance may vary depending
-                        on weather patterns, real-time load behavior, equipment configuration, installation quality, and operational practices.
-                        This document constitutes an engineering feasibility snapshot and does not represent a binding performance guarantee.
-                    </div>
+                    {notes}
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: C.muted, borderTop: `1px solid ${C.line}`, paddingTop: 12 }}>
                         <div>info@crs-worldwide.com, crs-worldwide.com</div>
                         <div>Engineering feasibility report, {todayDate}. Page 2 of 2</div>
                     </div>
                 </div>
-            </div> {/* END PAGE 2 */}
+            </div>} {/* END PAGE 2 */}
         </div>
     );
 };
